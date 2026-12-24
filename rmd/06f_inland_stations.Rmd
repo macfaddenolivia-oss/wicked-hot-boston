@@ -1,0 +1,209 @@
+---
+title: "06f – Robustness: inland weather stations instead of Logan"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+All daily analyses use Boston Logan, which sits on the harbour and is cooled by the sea breeze on many summer days, so it may understate the heat most Bostonians experience. This script repeats the key daily models with two **inland airport stations** on either side of the city:
+
+- **Norwood Memorial Airport** (`USW00054704`), about 20 km south-west
+- **Bedford Hanscom Field** (`USW00014702`), about 20 km north-west
+- their **average** ("inland mean")
+
+If the results hold (or strengthen) with inland temperatures, the Logan-based findings are not an artefact of the harbour location.
+
+**Models repeated:** citywide change per +5 °F (linear, lags 0–3) all year and May–September (as `06b`); summer hot days ≥ 90 °F, heat waves (≥ 2 days ≥ 90 °F) and hot nights (min ≥ 70 °F), lags 0–3 (as `06c`). Precipitation and the outcome counts are unchanged (Logan rain; `06b` daily counts).
+
+Raw files are read only. Output: `data/clean/weather/inland_daily.csv` and `data/clean/daily/inland_stations/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+study_start <- as.Date("2015-06-15")
+study_end   <- as.Date("2025-12-31")
+summer      <- 5:9
+stations <- c(Norwood = "USW00054704", Hanscom = "USW00014702")
+raw_dir  <- "data/raw/weather/inland"
+f_logan  <- "data/clean/weather/logan_daily.csv"
+f_daily  <- "data/clean/daily/daily_counts_by_group.csv"
+out_dir  <- "data/clean/daily/inland_stations"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+outcomes <- c("agg_assault", "simple_assault", "robbery", "disorder",
+              "vandalism", "threats", "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+```
+
+## 1. Read inland station files
+
+Accepts NOAA's by-station file either from NOAA's site (`.csv.gz`, no header) or from the AWS mirror (`.csv`, with header). Values failing NOAA quality checks are set to missing.
+
+```{r read}
+read_ghcn <- function(id) {
+  f <- list.files(raw_dir, pattern = paste0("^", id, "\\.csv(\\.gz)?$"), full.names = TRUE)[1]
+  if (is.na(f)) stop("File for ", id, " not found in ", raw_dir)
+  x <- readr::read_csv(f, col_names = FALSE, col_types = readr::cols(.default = "c"))
+  x <- x[x$X1 != "ID", 1:8]                                   # drop header row if present
+  names(x) <- c("station", "date", "element", "value", "mflag", "qflag", "sflag", "obstime")
+  x |>
+    dplyr::filter(element %in% c("TMAX", "TMIN")) |>
+    dplyr::mutate(value = as.numeric(value),
+                  value = ifelse(!is.na(qflag) & qflag != "", NA, value),
+                  date  = as.Date(date, format = "%Y%m%d")) |>
+    dplyr::select(date, element, value) |>
+    tidyr::pivot_wider(names_from = element, values_from = value) |>
+    dplyr::transmute(date, tmax_f = TMAX / 10 * 9 / 5 + 32, tmin_f = TMIN / 10 * 9 / 5 + 32)
+}
+inland <- lapply(stations, read_ghcn)
+
+lapply(names(inland), function(s) inland[[s]] |>
+  dplyr::filter(date >= study_start, date <= study_end) |>
+  dplyr::summarise(station = s, days = dplyr::n(),
+                   missing_tmax = sum(is.na(tmax_f)), missing_tmin = sum(is.na(tmin_f)),
+                   first = min(date), last = max(date))) |>
+  dplyr::bind_rows() |> knitr::kable(caption = "Coverage, June 2015 – 2025")
+```
+
+## 2. Compare with Logan
+
+```{r compare}
+logan <- readr::read_csv(f_logan, col_types = readr::cols(date = "D", .default = "d"))
+wx <- logan |>
+  dplyr::select(date, prcp_in, tmax_logan = tmax_f, tmin_logan = tmin_f) |>
+  dplyr::left_join(dplyr::rename(inland$Norwood, tmax_norwood = tmax_f, tmin_norwood = tmin_f), by = "date") |>
+  dplyr::left_join(dplyr::rename(inland$Hanscom, tmax_hanscom = tmax_f, tmin_hanscom = tmin_f), by = "date") |>
+  dplyr::mutate(tmax_inland = rowMeans(cbind(tmax_norwood, tmax_hanscom), na.rm = TRUE),
+                tmin_inland = rowMeans(cbind(tmin_norwood, tmin_hanscom), na.rm = TRUE),
+                dplyr::across(c(tmax_inland, tmin_inland), ~ ifelse(is.nan(.x), NA, .x))) |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |>
+  dplyr::arrange(date)
+readr::write_csv(wx, "data/clean/weather/inland_daily.csv")
+
+st <- c("logan", "norwood", "hanscom", "inland")
+s_wx <- dplyr::filter(wx, date >= study_start, as.integer(format(date, "%m")) %in% summer)
+data.frame(
+  station = st,
+  summer_mean_tmax = sapply(st, function(s) round(mean(s_wx[[paste0("tmax_", s)]], na.rm = TRUE), 1)),
+  summer_mean_tmin = sapply(st, function(s) round(mean(s_wx[[paste0("tmin_", s)]], na.rm = TRUE), 1)),
+  days_90F = sapply(st, function(s) sum(s_wx[[paste0("tmax_", s)]] >= 90, na.rm = TRUE)),
+  nights_70F = sapply(st, function(s) sum(s_wx[[paste0("tmin_", s)]] >= 70, na.rm = TRUE)),
+  cor_tmax_with_logan = sapply(st, function(s) round(cor(s_wx$tmax_logan, s_wx[[paste0("tmax_", s)]],
+                                                          use = "complete.obs"), 3))) |>
+  knitr::kable(row.names = FALSE, caption = "Summers (May–Sep), June 2015 – 2025")
+
+ggplot(s_wx, aes(tmax_logan, tmax_inland)) +
+  geom_abline(colour = "grey50") + geom_point(alpha = 0.25, size = 0.7, colour = "#cb181d") +
+  labs(x = "Logan daily max (°F)", y = "Inland mean daily max (°F)", title = "Summer days") +
+  theme_minimal()
+```
+
+## 3. Models
+
+```{r models}
+city <- readr::read_csv(f_daily, col_types = readr::cols(date = "D", group = "c", .default = "d")) |>
+  dplyr::filter(group == "Citywide") |> dplyr::select(-group)
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+run_len <- function(hot) { hot[is.na(hot)] <- FALSE; r <- rle(hot); rep(ifelse(r$values, r$lengths, 0L), r$lengths) }
+
+d0 <- wx |>
+  dplyr::filter(date >= study_start) |>
+  dplyr::left_join(city, by = "date") |>
+  dplyr::mutate(year = as.integer(format(date, "%Y")), month = as.integer(format(date, "%m")),
+                dow = format(date, "%u"), stratum = factor(paste(year, month, dow, sep = "-")),
+                holiday = as.integer(date %in% holidays))
+for (s in st) {
+  d0[[paste0("hot_day_", s)]]   <- as.integer(d0[[paste0("tmax_", s)]] >= 90)
+  d0[[paste0("heatwave_", s)]]  <- as.integer(run_len(d0[[paste0("tmax_", s)]] >= 90) >= 2)
+  d0[[paste0("hot_night_", s)]] <- as.integer(d0[[paste0("tmin_", s)]] >= 70)
+}
+
+fit_cc <- function(d, outcome, x, months, at) {
+  cb <- dlnm::crossbasis(d[[x]], lag = 3, argvar = list(fun = "lin"), arglag = list(fun = "integer"))
+  y <- d[[outcome]]; y[!d$month %in% months] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE)
+  y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum, family = quasipoisson,
+                  data = d, na.action = "na.exclude")
+  p <- dlnm::crosspred(cb, mod, at = at, cen = 0, cumul = TRUE)
+  data.frame(rr = unname(p$allRRfit), lo = unname(p$allRRlow), hi = unname(p$allRRhigh),
+             p = 2 * pnorm(-abs(unname(p$allfit) / unname(p$allse))))   # two-sided Wald p
+}
+
+specs <- list(
+  "Per +5 °F, all year" = list(var = "tmax_", months = 1:12, at = 5),
+  "Per +5 °F, May–Sep"  = list(var = "tmax_", months = summer, at = 5),
+  "Hot day ≥ 90 °F"     = list(var = "hot_day_", months = summer, at = 1),
+  "Heat wave ≥ 2 days"  = list(var = "heatwave_", months = summer, at = 1),
+  "Hot night ≥ 70 °F"   = list(var = "hot_night_", months = summer, at = 1))
+
+res <- dplyr::bind_rows(lapply(names(specs), function(sp) dplyr::bind_rows(lapply(st, function(s)
+  dplyr::bind_rows(lapply(outcomes, function(o) {
+    r <- tryCatch(fit_cc(d0, o, paste0(specs[[sp]]$var, s), specs[[sp]]$months, specs[[sp]]$at),
+                  error = function(e) NULL)
+    if (is.null(r)) return(NULL)
+    cbind(exposure = sp, station = s, outcome = outcome_labels[o], r)
+  }))))))
+readr::write_csv(res, file.path(out_dir, "station_comparison.csv"))
+```
+
+## 4. Results by station
+
+```{r results, results = "asis"}
+for (sp in names(specs)) {
+  res |>
+    dplyr::filter(exposure == sp) |>
+    dplyr::mutate(change = sprintf("%+.1f%% (%+.1f to %+.1f), %s", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1),
+                                  ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2))))) |>
+    dplyr::select(outcome, station, change) |>
+    tidyr::pivot_wider(names_from = station, values_from = change) |>
+    knitr::kable(caption = paste0(sp, " (cumulative, lags 0–3)")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+```{r plot, fig.height = 9}
+ggplot(res, aes(rr, outcome, colour = station)) +
+  geom_vline(xintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(xmin = lo, xmax = hi), position = position_dodge(width = 0.7), size = 0.2) +
+  facet_wrap(~ exposure, scales = "free_x", ncol = 2) +
+  scale_colour_manual(values = c(logan = "#2171b5", norwood = "#fd8d3c",
+                                 hanscom = "#e6550d", inland = "#a50f15")) +
+  labs(x = "Relative risk (lags 0–3)", y = NULL, colour = NULL) +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

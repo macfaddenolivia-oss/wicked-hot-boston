@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wicked Hot | A hot week in Boston</title>
+<meta name="description" content="A five-minute scroll through a hot Boston week: where it's hottest, who lives there, and how heat relates to police-reported violence.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/story.html">
+<meta property="og:site_name" content="Wicked Hot">
+<meta property="og:title" content="Wicked Hot | A hot week in Boston">
+<meta property="og:description" content="A five-minute scroll through a hot Boston week: where it's hottest, who lives there, and how heat relates to police-reported violence.">
+<meta property="og:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Wicked Hot | A hot week in Boston">
+<meta name="twitter:description" content="A five-minute scroll through a hot Boston week: where it's hottest, who lives there, and how heat relates to police-reported violence.">
+<meta name="twitter:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta name="twitter:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<link rel="stylesheet" href="assets/maplibre/maplibre-gl.css"
+  integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V">
+<link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=2026-12-24c">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="index.html" aria-label="Wicked Hot: How heat shapes safety in Boston, home"><img class="sky on-light" src="assets/logo/skyline.svg" alt="" width="260" height="96"><img class="sky on-dark" src="assets/logo/skyline-dark.svg" alt="" width="260" height="96"><span class="wm" aria-hidden="true">W<span class="i">ı<img class="flame on-light" src="assets/logo/flame.svg" alt=""><img class="flame on-dark" src="assets/logo/flame-dark.svg" alt=""></span>cked Hot</span><span class="tagline">How heat shapes safety in Boston</span></a>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav"><svg class="burger" viewBox="0 0 18 14" aria-hidden="true" focusable="false"><path d="M1 1h16M1 7h16M1 13h16"/></svg>Menu</button>
+    <nav aria-label="Pages" id="site-nav">
+      <a href="story.html" aria-current="page">Story</a>
+      <a href="main-findings.html">Main findings</a>
+      <a href="policymakers.html">For policymakers</a>
+      <div class="nav-drop">
+        <a class="nav-drop-link" href="explore.html">Explore</a><button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-explore" aria-label="Explore menu"><svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div class="nav-menu" id="nav-explore">
+          <a href="heat-and-violence.html">Charts by incident type</a>
+          <a href="map.html">Map</a>
+        </div>
+      </div>
+      <a href="methods.html">Methods and data</a>
+      <a href="report.html">Full report</a>
+      <a href="how-this-was-made.html">How this was made</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="story-page">
+  <!-- Numbers in [data-n] are filled in from data/. -->
+  <div class="sm">
+    <nav class="sm-progress" id="sm-progress" aria-label="Story progress" hidden><ol></ol></nav>
+    <div class="sm-map" id="sm-map">
+      <p class="sr" id="sm-desc">Map of Boston census tracts.</p>
+      <div class="sm-canvas" id="map-light"></div>
+      <div class="sm-canvas sm-dark" id="map-dark" data-theme="dark" inert></div>
+      <canvas class="sm-stars" id="sm-stars" aria-hidden="true"></canvas>
+      <svg class="sm-draw" id="sm-draw" aria-hidden="true" focusable="false"></svg>
+      <div class="sm-dim" aria-hidden="true"></div>
+      <div class="sm-legend" id="sm-legend" aria-hidden="true"></div>
+    </div>
+
+    <div class="sm-steps">
+      <section class="sm-hero" data-step="intro" aria-labelledby="story-title">
+        <div class="sm-hero-in">
+          <h1 id="story-title">A hot week in Boston</h1>
+          <p class="lead">Follow one July week in 2019 from afternoon to night, then see who lives in the hottest places and how heat relates to safety across the city.</p>
+          <div class="sm-when" role="group" aria-labelledby="sm-when-h">
+            <p class="sm-when-h" id="sm-when-h">When the data are from</p>
+            <dl>
+              <div><dt>Incidents and gunfire</dt><dd>June 2015 to December 2025</dd></div>
+              <div><dt>Daily temperatures (Logan airport)</dt><dd>June 2015 to December 2025</dd></div>
+              <div><dt>Heat maps</dt><dd>One hot week, July 18–24, 2019</dd></div>
+              <div><dt>Land cover</dt><dd>2019</dd></div>
+              <div><dt>Census and neighborhood characteristics</dt><dd>Census ACS 2020–2024; CDC PLACES, 2025 release (2023 and 2022 survey data)</dd></div>
+              <div><dt>Future projections</dt><dd>2030s to 2070s, from the Heat Plan (2022)</dd></div>
+            </dl>
+          </div>
+          <aside class="use" aria-label="Responsible use">
+            <p><strong>Responsible use.</strong> This site shows citywide associations between heat and police-reported incidents. It must not be
+              used to target neighborhoods or people for policing or enforcement. <a href="methods.html#responsible-use">Read the full statement</a>.</p>
+          </aside>
+          <p id="load-error" class="load-error" role="alert" hidden>The results could not be loaded.</p>
+        </div>
+        <a class="sm-cue" href="#s1" aria-label="Start the story"><span class="ico-cue" aria-hidden="true"></span></a>
+      </section>
+
+      <section class="sm-card" data-step="day" aria-labelledby="s1">
+        <h2 id="s1">3 p.m.: the afternoon peak</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Heat modeled for 3 p.m., July 22, 2019</span></p>
+        <p><strong>Heat is modeled, not measured at every address.</strong> Values come from the City of Boston’s
+          heat model for the <a class="cite" href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">Boston Heat Resilience Plan (2022)<span class="sr"> (opens in a new tab)</span></a>: one hot week, July 18–24, 2019. The 3 a.m. and 3 p.m. temperatures are for July 22,
+          the day the Heat Plan’s model maps.</p>
+        <p>This layer is the air temperature at 3 p.m. on July 22, 2019, from the City of Boston’s heat model.</p>
+        <p class="go"><a href="methods.html#h-heat">How we made this map →</a></p>
+      </section>
+
+      <section class="sm-card" data-step="night" aria-labelledby="s2">
+        <h2 id="s2">3 a.m.: the heat lingers</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Heat modeled for 3 a.m., July 22, 2019</span></p>
+        <p>This layer is the air temperature at 3 a.m. on July 22, 2019, from the City of Boston’s heat model. At night, built-up areas give back
+          the heat they stored during the day. Downtown is among the warmest areas at 3 a.m.</p>
+      </section>
+
+      <section class="sm-card" data-step="cores" aria-labelledby="s3">
+        <h2 id="s3">Where the heat concentrates</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Heat modeled for 3 p.m. and 3 a.m., July 22, 2019</span></p>
+        <p>Built-up areas get hotter than their surroundings: buildings, roads and pavement absorb the sun’s heat and release it slowly, and
+          there are fewer trees and less green space to cool the air. They also stay warmer at night.</p>
+        <p>The outlined cores are the hottest 10% of the city’s 100 m grid cells at 3 p.m., in patches of at least 5 hectares (about 12 acres).</p>
+        <p>The outlined cores are the hottest 10% of the city’s 100 m grid cells at 3 a.m., in patches of at least 5 hectares (about 12 acres).</p>
+        <p class="go"><a href="methods.html#h-heat">How we made this map →</a></p>
+      </section>
+
+      <section class="sm-card" data-step="canopy" aria-labelledby="s3b">
+        <!-- The canopy figures are filled in from data/zone_landcover.csv. -->
+        <h2 id="s3b">What makes a heat island</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Land cover, 2019</span></p>
+        <p>Where buildings and pavement replace trees, the city holds more heat. In Boston's hottest heat zone, tree canopy covers about
+          <span data-n="landcover|pct_canopy|5"></span> of land, compared with about <span data-n="landcover|pct_canopy|1"></span> in the coolest.
+          Trees cool the air most where canopy covers more than about 40% of a block, and pavement keeps nights warm (<a class="cite" href="https://doi.org/10.1073/pnas.1817561116" target="_blank" rel="noopener">Ziter et al., 2019<span class="sr"> (opens in a new tab)</span></a>).</p>
+      </section>
+
+      <section class="sm-card" data-step="zones" aria-labelledby="s4">
+        <h2 id="s4">More households rent, live alone or have no car in the hottest heat zone, and more residents live below the poverty
+          line.</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Heat modeled for a hot week in July 2019; residents from the Census ACS 2020–2024 and CDC PLACES, 2025 release (2023 and 2022 survey data)</span></p>
+        <p class="big"><span data-n="zones|pct_no_vehicle|zone_5"></span> <span class="vs">of households have no car in heat zone 5,
+          vs <span data-n="zones|pct_no_vehicle|zone_1"></span> in zone 1</span></p>
+        <p>Heat zones split the 190 analyzed census tracts into five equal groups, or fifths, by heat-island intensity: how much warmer each
+          tract was than a rural reference during a hot week in July 2019. Zone 1 is the coolest fifth and zone 5 the hottest.</p>
+        <p>In zone 5, <span data-n="zones|pct_renters|zone_5"></span> of households rent and <span data-n="zones|pct_living_alone|zone_5"></span>
+          are one person living alone, and <span data-n="zones|pct_poverty|zone_5"></span> of residents live below the poverty line: each is
+          the highest of the five zones. Other hardship peaks in zone 2 instead: housing insecurity affects
+          <span data-n="zones|HOUSINSECU|zone_2"></span> of adults there and food insecurity <span data-n="zones|FOODINSECU|zone_2"></span>,
+          compared with <span data-n="zones|HOUSINSECU|zone_5"></span> and <span data-n="zones|FOODINSECU|zone_5"></span> in zone 5.</p>
+        <p class="ci">Averages for the tracts in each zone, weighted by population. Census (ACS 2020–2024) and CDC PLACES estimates have
+          margins of error that are not shown.</p>
+        <p class="not"><strong>What this does not mean:</strong> who is harmed by heat. It shows who lives with the most heat, and it says
+          nothing about crime in any zone.</p>
+        <p class="go"><a href="main-findings.html#f-people">See all main findings →</a></p>
+      </section>
+
+      <section class="sm-card sm-wide" data-step="theory" aria-labelledby="s4b">
+        <p class="lead">Researchers have proposed several reasons why heat and violence might be linked.</p>
+        <h2 id="s4b">Why might heat affect violence?</h2>
+      <figure class="diagram" role="img" aria-label="Pathways discussed on this page, from heat to violence: through sleep to irritability and stress; through irritability and stress; and, as a modest share, through time outdoors. A dashed line asks whether it can be too hot to fight.">
+    <svg class="diagram-wide" viewBox="0 0 900 372" aria-hidden="true" focusable="false"><defs><linearGradient id="tw" x1="0" x2="1"><stop offset="0" stop-color="#3b6fb6"/><stop offset=".5" stop-color="#f2e6a2"/><stop offset="1" stop-color="#c8341f"/></linearGradient><marker id="tw-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><rect class="node" x="16" y="120" width="130" height="70" rx="10"/><rect fill="url(#tw)" x="24" y="178" width="114" height="6" rx="3"/><text x="81.0" y="157.0" text-anchor="middle" style="font-size:18px">Heat</text><rect class="node" x="300" y="30" width="270" height="56" rx="10"/><g class="ico-g" transform="translate(314 46.0) scale(1.0)"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></g><text x="348" y="63.0">Sleep</text><rect class="node" x="300" y="127" width="270" height="56" rx="10"/><g class="ico-g" transform="translate(314 143.0) scale(1.0)"><path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.9 3.6-5.6 4.2-10.4 2.7 1.8 4.4 4.3 4.6 6.6.8-.6 1.3-1.6 1.4-2.7 1.2 1.3 1.8 3 1.8 4.6 0 4.6-2.7 7.5-6 7.5z"/></g><text x="348" y="160.0">Irritability and stress</text><rect class="node" x="300" y="224" width="270" height="56" rx="10"/><g class="ico-g" transform="translate(314 240.0) scale(1.0)"><path d="M12 21v-6"/><path d="M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 8 17h8a4 4 0 0 0 .6-7A5 5 0 0 0 12 3z"/></g><text x="348" y="257.0">Time outdoors</text><rect class="node" x="730" y="120" width="150" height="70" rx="10"/><text x="805.0" y="161.0" text-anchor="middle" style="font-size:18px">Violence</text><path class="arrow " d="M146 145 L296 58" marker-end="url(#tw-a)" style="color:var(--ink-2)"/><path class="arrow " d="M435 86 L435 123" marker-end="url(#tw-a)" style="color:var(--ink-2)"/><path class="arrow " d="M146 155 L296 155" marker-end="url(#tw-a)" style="color:var(--ink-2)"/><path class="arrow " d="M570 155 L726 155" marker-end="url(#tw-a)" style="color:var(--ink-2)"/><path class="arrow thin" d="M146 165 L296 252" marker-end="url(#tw-a)" style="color:var(--ink-2)"/><path class="arrow thin" d="M570 252 L726 165" marker-end="url(#tw-a)" style="color:var(--ink-2)"/><text class="share" x="655" y="236" text-anchor="middle" transform="rotate(-29 655 236)">a modest share</text><path class="arrow dash" d="M81 190 C81 352, 805 352, 805 194" marker-end="url(#tw-a)" style="color:var(--ink-2)"/><rect class="node" x="355" y="306" width="180" height="40" rx="20" style="fill:var(--panel)"/><g class="ico-g" transform="translate(368 314) scale(1.0)"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.6M12 16.8v.2"/></g><text x="398" y="332">Too hot to fight?</text></svg>
+    <svg class="diagram-tall" viewBox="0 0 420 440" aria-hidden="true" focusable="false"><defs><linearGradient id="tt" x1="0" x2="1"><stop offset="0" stop-color="#3b6fb6"/><stop offset=".5" stop-color="#f2e6a2"/><stop offset="1" stop-color="#c8341f"/></linearGradient><marker id="tt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><rect class="node" x="135" y="10" width="140" height="50" rx="10"/><rect fill="url(#tt)" x="143" y="48" width="124" height="6" rx="3"/><text x="205.0" y="37.0" text-anchor="middle" style="font-size:18px">Heat</text><rect class="node" x="40" y="100" width="125" height="50" rx="10"/><g class="ico-g" transform="translate(54 113.0) scale(1.0)"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></g><text x="88" y="130.0">Sleep</text><rect class="node" x="205" y="100" width="165" height="50" rx="10"/><g class="ico-g" transform="translate(219 113.0) scale(1.0)"><path d="M12 21v-6"/><path d="M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 8 17h8a4 4 0 0 0 .6-7A5 5 0 0 0 12 3z"/></g><text x="253" y="130.0">Time outdoors</text><rect class="node" x="40" y="190" width="250" height="50" rx="10"/><g class="ico-g" transform="translate(54 203.0) scale(1.0)"><path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.9 3.6-5.6 4.2-10.4 2.7 1.8 4.4 4.3 4.6 6.6.8-.6 1.3-1.6 1.4-2.7 1.2 1.3 1.8 3 1.8 4.6 0 4.6-2.7 7.5-6 7.5z"/></g><text x="88" y="220.0">Irritability and stress</text><rect class="node" x="130" y="300" width="150" height="56" rx="10"/><text x="205.0" y="334.0" text-anchor="middle" style="font-size:18px">Violence</text><path class="arrow " d="M165 60 L120 96" marker-end="url(#tt-a)" style="color:var(--ink-2)"/><path class="arrow " d="M185 60 L185 186" marker-end="url(#tt-a)" style="color:var(--ink-2)"/><path class="arrow thin" d="M245 60 L287 96" marker-end="url(#tt-a)" style="color:var(--ink-2)"/><path class="arrow " d="M102 150 L102 186" marker-end="url(#tt-a)" style="color:var(--ink-2)"/><path class="arrow " d="M175 240 L195 296" marker-end="url(#tt-a)" style="color:var(--ink-2)"/><path class="arrow thin" d="M335 150 L270 296" marker-end="url(#tt-a)" style="color:var(--ink-2)"/><text class="share" x="322" y="236">a modest share</text><path class="arrow dash" d="M135 35 L14 35 L14 410 L36 410" marker-end="url(#tt-a)" style="color:var(--ink-2)"/><rect class="node" x="40" y="390" width="180" height="40" rx="20" style="fill:var(--panel)"/><g class="ico-g" transform="translate(53 398) scale(1.0)"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.6M12 16.8v.2"/></g><text x="83" y="416">Too hot to fight?</text><path class="arrow dash" d="M150 390 L172 360" marker-end="url(#tt-a)" style="color:var(--ink-2)"/></svg>
+  </figure>
+        <p>Discomfort raises irritability and hostile feelings, which can make an argument more likely to turn violent (<a class="cite" href="https://doi.org/10.1016/S0065-2601(00)80004-0" target="_blank" rel="noopener">Anderson et al., 2000<span class="sr"> (opens in a new tab)</span></a>).</p>
+        <p>In New York City, changes in outdoor activity explained part of the link between temperature and crime, but only a modest share:
+          about 7% for shootings, 8% for assaults and 11.5% for homicides (<a class="cite" href="https://doi.org/10.1093/bjc/azae091" target="_blank" rel="noopener">Thomas et al., 2025<span class="sr"> (opens in a new tab)</span></a>).</p>
+        <p>A 2024 systematic review found that higher outdoor and indoor temperatures are generally linked to shorter and poorer sleep
+          worldwide (<a class="cite" href="https://doi.org/10.1016/j.smrv.2024.101915" target="_blank" rel="noopener">Chevance et al., 2024<span class="sr"> (opens in a new tab)</span></a>).</p>
+        <p>Poor sleep is one plausible pathway from hot nights to irritability and conflict.</p>
+      </section>
+
+      <section class="sm-card sm-wide" data-step="curve" aria-labelledby="s5">
+        <p class="lead">Now step back from the map. Heat and violence are compared day by day across the whole city, not place by place.</p>
+        <h2 id="s5">The pattern across the full range of temperatures</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Police reports and daily highs at Logan airport, June 2015 to December 2025</span></p>
+        <p>Across the city, warmer days are associated with more reported violence.</p>
+        <p>Each daily high compared with a 61 °F day, Boston’s median daily high.</p>
+        <p>The shaded band is the 95% confidence interval. It widens at both ends, where there are few days to learn from. Days of
+          90 °F or more are shaded in yellow: these are the “hot days” in this analysis.</p>
+        <figure id="sm-curve"></figure>
+        <p class="go"><a href="heat-and-violence.html#h-curve">See all the results</a></p>
+      </section>
+
+      <section class="sm-card sm-wide" data-step="sunmoon" aria-labelledby="s6">
+        <h2 id="s6">In extreme summer heat, some effects are larger at night.</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Police reports, Shots Fired data and daily lows at Logan airport, May–September, June 2015 to December 2025</span></p>
+        <p>On hot nights, aggravated assaults, disorder and shooting victims shift toward the night. For aggravated assault and
+          shooting victims, night-time incidents rose; for disorder, the shift came mainly from fewer daytime reports. In heat waves, none of the differences between night and daytime is clear.</p>
+        <p>Heat does not stop when the sun goes down. Heat, including at night, is linked with shorter and poorer sleep (<a class="cite" href="https://doi.org/10.1016/j.envint.2025.109942" target="_blank" rel="noopener">Liao et al., 2025<span class="sr"> (opens in a new tab)</span></a>; <a class="cite" href="https://doi.org/10.1016/S0140-6736(22)01540-9" target="_blank" rel="noopener">Romanello et al., 2022<span class="sr"> (opens in a new tab)</span></a>).</p>
+        <p>At Logan airport, the average daily <em>minimum</em> temperature in May–September rose by 2.7 °F between 1960 and 2020, compared
+          with 2.0 °F for the average daily maximum (<a class="cite" href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">Heat Plan<span class="sr"> (opens in a new tab)</span></a>, pp. 15, 52).</p>
+        <p>In a study of nine large US cities, the link between temperature and homicide appeared stronger for homicides that happened at
+          night (18:00–06:00), in the hot season and on the street (<a class="cite" href="https://doi.org/10.1016/j.envint.2020.105992" target="_blank" rel="noopener">Xu et al., 2020<span class="sr"> (opens in a new tab)</span></a>).</p>
+        <figure id="sunmoon" class="sunmoon"></figure>
+        <p class="go"><a href="main-findings.html#f-nights">See the tests</a></p>
+      </section>
+
+      <section class="sm-card sm-wide" data-step="future" aria-labelledby="s7">
+        <h2 id="s7">Future summers</h2>
+        <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Projections for the 2030s to 2070s, from the Heat Plan (2022)</span></p>
+        <p>The city expects more hot days and hot nights under both high- and low-emissions scenarios (p. 52). For very hot days, its projections are (p. 54):</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Projected days over 90 °F per year"><table class="plan">
+          <thead><tr><th scope="col">Days over 90 °F per year</th><th scope="col"><span class="sr">Days</span></th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Historical baseline (1986–2015)</th><td>about 10</td></tr>
+            <tr><th scope="row">2030s, current emissions trends</th><td>17 to 26</td></tr>
+            <tr><th scope="row">2050s, current emissions trends</th><td>25 to 42</td></tr>
+            <tr><th scope="row">2070s, current emissions trends</th><td>33 to 62</td></tr>
+            <tr><th scope="row">2070s, reduced emissions</th><td>20 to 38</td></tr>
+          </tbody>
+        </table></div>
+        <p>Ranges are the plan's "most likely" (17th to 83rd percentile) projections. Days over 95 °F, historically about 1.5 a year, are projected to reach 4 to 8 a year by the 2030s and 11 to 32 by the 2070s under current trends (p. 54).</p>
+        <p><em>Note:</em> the plan gives numeric projections for hot days, not hot nights. It defines a hot night as 78 °F or above (p. 52); Wicked Hot uses 70 °F or above at Logan.</p>
+        <p class="ref-line">City of Boston. (2022, April). Boston Heat Resilience Plan.
+          <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf<span class="sr"> (opens in a new tab)</span></a></p>
+      </section>
+
+      <section class="sm-card" data-step="policy" aria-labelledby="s8">
+        <h2 id="s8">For policymakers</h2>
+        <p>Some of these risks can be reduced. See what has worked in other cities and what different city teams could do.</p>
+        <p class="go"><a href="policymakers.html">For policymakers →</a></p>
+      </section>
+
+      <section class="sm-card sm-end" data-step="explore" aria-labelledby="s9">
+        <div class="sm-end-in">
+        <h2 id="s9">Explore it yourself</h2>
+        <p>Look up any area to see how hot it gets by day and by night, and who lives there.</p>
+        <p class="go"><a class="button" href="map.html">Explore the map</a></p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="article story-intro">
+    <section class="refs-section" aria-labelledby="h-story-refs">
+      <h2 id="h-story-refs">References</h2>
+      <ul class="refs">
+      <li>Anderson, C. A., Anderson, K. B., Dorr, N., DeNeve, K. M., &amp; Flanagan, M. (2000). Temperature and aggression. In Advances in Experimental Social Psychology (Vol. 32, pp. 63–133). Elsevier. <a href="https://doi.org/10.1016/S0065-2601(00)80004-0" target="_blank" rel="noopener">https://doi.org/10.1016/S0065-2601(00)80004-0<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Chevance, G., Minor, K., Vielma, C., Campi, E., O’Callaghan-Gordo, C., Basagaña, X., Ballester, J., &amp; Bernard, P. (2024). A systematic review of ambient heat and sleep in a warming climate. Sleep Medicine Reviews, 75, 101915. <a href="https://doi.org/10.1016/j.smrv.2024.101915" target="_blank" rel="noopener">https://doi.org/10.1016/j.smrv.2024.101915<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>City of Boston. (2022, April). Boston Heat Resilience Plan. <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>City of Boston Parks and Recreation Department &amp; University of Vermont Spatial Analysis Laboratory. (2025). Canopy Change Assessment, 2014–2019 and 2019–2024 [Data set]. Analyze Boston. <a href="https://data.boston.gov/dataset/tree-canopy-change-assessment" target="_blank" rel="noopener">https://data.boston.gov/dataset/tree-canopy-change-assessment<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Liao, J., Habre, R., Garcia, E., Eckel, S. P., Kossowsky, J., Herting, M. M., Chen, W., Qiu, C., Yang, Z., McConnell, R., Gilliland, F., Redline, S., &amp; Chen, Z. (2025). Impact of heat exposure on sleep health and its population vulnerability in the United States. <em>Environment International</em>, 206, 109942. <a href="https://doi.org/10.1016/j.envint.2025.109942" target="_blank" rel="noopener">https://doi.org/10.1016/j.envint.2025.109942<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Romanello, M., Di Napoli, C., Drummond, P., Green, C., Kennard, H., Lampard, P., Scamman, D., Arnell, N., Ayeb-Karlsson, S., Ford, L. B., Belesova, K., Bowen, K., Cai, W., Callaghan, M., Campbell-Lendrum, D., Chambers, J., Van Daalen, K. R., Dalin, C., Dasandi, N., … Costello, A. (2022). The 2022 report of the Lancet Countdown on health and climate change: Health at the mercy of fossil fuels. <em>The Lancet</em>, 400(10363), 1619–1654. <a href="https://doi.org/10.1016/S0140-6736(22)01540-9" target="_blank" rel="noopener">https://doi.org/10.1016/S0140-6736(22)01540-9<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Thomas, C., Jeong, J., &amp; Wolff, K. T. (2025). Testing Routine Activity Theory: Behavioural Pathways Linking Temperature to Crime. The British Journal of Criminology, 65(4), 859–877. <a href="https://doi.org/10.1093/bjc/azae091" target="_blank" rel="noopener">https://doi.org/10.1093/bjc/azae091<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Xu, R., Xiong, X., Abramson, M. J., Li, S., &amp; Guo, Y. (2020). Ambient temperature and intentional homicide: A multi-city case-crossover study in the US. Environment International, 143, 105992. <a href="https://doi.org/10.1016/j.envint.2020.105992" target="_blank" rel="noopener">https://doi.org/10.1016/j.envint.2020.105992<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Ziter, C. D., Pedersen, E. J., Kucharik, C. J., &amp; Turner, M. G. (2019). Scale-dependent interactions between tree canopy cover and impervious surfaces reduce daytime urban heat during summer. Proceedings of the National Academy of Sciences, 116(15), 7575–7580. <a href="https://doi.org/10.1073/pnas.1817561116" target="_blank" rel="noopener">https://doi.org/10.1073/pnas.1817561116<span class="sr"> (opens in a new tab)</span></a></li>
+      
+</ul>
+    </section>
+    <p class="page-cite"><span class="pc-label">How to cite this page:</span> Macfadden O. A hot week in Boston. In: Wicked Hot: How Heat Shapes Safety in Boston. Northeastern University; 2026. https://macfaddenolivia-oss.github.io/wicked-hot-boston/story.html</p>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://oliviamacfadden.com/">Olivia Macfadden</a>, Northeastern University</p>
+  <p class="use-line">This site must not be used to target neighborhoods or people for policing or enforcement.
+    <a href="methods.html#responsible-use">Responsible use</a></p>
+  <p class="faq-line"><a href="faq.html">Questions and answers</a></p>
+  <p class="contact-line">Questions or feedback: <span class="em" data-em="macfadden.o|northeastern|edu"><noscript>macfadden.o [at] northeastern [dot] edu</noscript></span></p>
+  <p class="license-line">Text, charts and data downloads © 2026 Olivia Macfadden, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr"> (opens in a new tab)</span></a></p>
+</footer>
+<noscript><p class="noscript">This map needs JavaScript.</p></noscript>
+<script defer src="assets/maplibre/maplibre-gl.js"
+  integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"></script>
+<script defer src="assets/d3/d3.min.js"
+  integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i"></script>
+<script defer src="js/data.js?v=2026-12-24c"></script>
+<script defer src="js/info.js?v=2026-12-24c"></script>
+<script defer src="js/results.js?v=2026-12-24c"></script>
+<script defer src="js/story.js?v=2026-12-24c"></script>
+<script defer src="js/visual.js?v=2026-12-24c"></script>
+<script defer src="js/nav.js?v=2026-12-24c"></script>
+<script defer src="js/tour.js?v=2026-12-24c"></script>
+</body>
+</html>

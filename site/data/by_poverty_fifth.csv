@@ -1,0 +1,61 @@
+exposure,outcome,poverty_quintile,rr,lo,hi,p
+"Daily max, all year",Aggravated assault,1,1.030186,0.988415,1.073723,0.16
+"Daily max, all year",Aggravated assault,2,1.009992,0.978519,1.042477,0.54
+"Daily max, all year",Aggravated assault,3,1.030421,1.002669,1.05894,0.031
+"Daily max, all year",Aggravated assault,4,1.052463,1.029266,1.076183,6.9e-6
+"Daily max, all year",Aggravated assault,5,1.053518,1.027403,1.080297,4.7e-5
+"Daily max, all year",Simple assault,1,1.032824,1.006567,1.059766,0.014
+"Daily max, all year",Simple assault,2,1.022681,1.001865,1.043931,0.033
+"Daily max, all year",Simple assault,3,1.052416,1.031617,1.073635,5.3e-7
+"Daily max, all year",Simple assault,4,1.022496,1.005874,1.039393,0.0078
+"Daily max, all year",Simple assault,5,1.024748,1.007194,1.042608,0.0056
+"Daily max, all year",Robbery,1,1.058898,0.99908,1.122298,0.054
+"Daily max, all year",Robbery,2,0.968081,0.928483,1.009368,0.13
+"Daily max, all year",Robbery,3,1.010144,0.972333,1.049425,0.6
+"Daily max, all year",Robbery,4,1.03862,1.00604,1.072255,0.02
+"Daily max, all year",Robbery,5,1.014685,0.981698,1.048781,0.39
+"Daily max, all year",Disorder,1,1.105749,1.022478,1.195801,0.012
+"Daily max, all year",Disorder,2,1.011665,0.952073,1.074987,0.71
+"Daily max, all year",Disorder,3,1.078448,1.007902,1.153932,0.029
+"Daily max, all year",Disorder,4,1.007315,0.960881,1.055992,0.76
+"Daily max, all year",Disorder,5,1.033421,0.981947,1.087593,0.21
+"Daily max, all year",Vandalism,1,1.041065,1.014768,1.068043,0.002
+"Daily max, all year",Vandalism,2,1.024696,1.004309,1.045496,0.017
+"Daily max, all year",Vandalism,3,1.011,0.989253,1.033224,0.32
+"Daily max, all year",Vandalism,4,1.016867,0.997406,1.036707,0.09
+"Daily max, all year",Vandalism,5,1.015258,0.994525,1.036423,0.15
+"Daily max, all year",Threats,1,1.015394,0.981148,1.050834,0.38
+"Daily max, all year",Threats,2,1.011787,0.987658,1.036506,0.34
+"Daily max, all year",Threats,3,1.023471,0.997594,1.050019,0.076
+"Daily max, all year",Threats,4,1.036448,1.014265,1.059116,0.0012
+"Daily max, all year",Threats,5,1.03868,1.01386,1.064106,0.0021
+"Daily min, May–Sep",Aggravated assault,1,1.036167,0.943787,1.13759,0.46
+"Daily min, May–Sep",Aggravated assault,2,0.944349,0.876639,1.017289,0.13
+"Daily min, May–Sep",Aggravated assault,3,1.015908,0.954877,1.08084,0.62
+"Daily min, May–Sep",Aggravated assault,4,1.014324,0.961883,1.069624,0.6
+"Daily min, May–Sep",Aggravated assault,5,1.057307,1.00225,1.115388,0.041
+"Daily min, May–Sep",Simple assault,1,0.975817,0.91701,1.038396,0.44
+"Daily min, May–Sep",Simple assault,2,1.008572,0.961001,1.058498,0.73
+"Daily min, May–Sep",Simple assault,3,1.034785,0.988807,1.082902,0.14
+"Daily min, May–Sep",Simple assault,4,1.011138,0.972816,1.050969,0.57
+"Daily min, May–Sep",Simple assault,5,0.998154,0.958716,1.039213,0.93
+"Daily min, May–Sep",Robbery,1,1.059676,0.912114,1.231111,0.45
+"Daily min, May–Sep",Robbery,2,0.97309,0.877767,1.078764,0.6
+"Daily min, May–Sep",Robbery,3,1.032004,0.945508,1.126413,0.48
+"Daily min, May–Sep",Robbery,4,1.044741,0.973222,1.121516,0.23
+"Daily min, May–Sep",Robbery,5,0.99237,0.91888,1.071736,0.85
+"Daily min, May–Sep",Disorder,1,1.002572,0.823696,1.220294,0.98
+"Daily min, May–Sep",Disorder,2,1.096682,0.9484,1.268147,0.21
+"Daily min, May–Sep",Disorder,3,1.178461,1.007768,1.378066,0.04
+"Daily min, May–Sep",Disorder,4,0.976376,0.870569,1.095042,0.68
+"Daily min, May–Sep",Disorder,5,0.905571,0.807482,1.015577,0.09
+"Daily min, May–Sep",Vandalism,1,1.04827,0.988171,1.112024,0.12
+"Daily min, May–Sep",Vandalism,2,1.01557,0.971321,1.061834,0.5
+"Daily min, May–Sep",Vandalism,3,1.010652,0.958722,1.065395,0.69
+"Daily min, May–Sep",Vandalism,4,1.012848,0.964609,1.063499,0.61
+"Daily min, May–Sep",Vandalism,5,1.00308,0.95338,1.055371,0.91
+"Daily min, May–Sep",Threats,1,1.006685,0.930168,1.089496,0.87
+"Daily min, May–Sep",Threats,2,0.98743,0.932187,1.045947,0.67
+"Daily min, May–Sep",Threats,3,1.012947,0.953225,1.076411,0.68
+"Daily min, May–Sep",Threats,4,1.047563,0.996632,1.101097,0.068
+"Daily min, May–Sep",Threats,5,1.066591,1.008159,1.128409,0.025

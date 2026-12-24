@@ -1,0 +1,332 @@
+---
+title: "04 – Is the summer rise in 911 crime/disorder calls larger in hotter tracts?"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Question and design
+
+**Question:** Do hotter tracts (higher urban heat island index) see a
+*larger summer increase* in 911 crime and disorder calls than cooler
+tracts?
+
+**Design:** each tract is compared with itself. For every tract we
+compare its summer months (June–August) with the rest of its year.
+Things that make a tract busy all year (population, land use, policing)
+cancel out. The question is only whether the **summer bump** is bigger
+where it is hotter.
+
+- **Outcomes:** Violence, Public Social Disorder (SocDis), Vandalism.
+  Guns is off by default (`include_guns` below). PrivateConflict is
+  excluded (not comparable across the 2014 call-system change).
+- **Periods (each with its own tract boundaries and heat zones):**
+  - 2015–2022, 2010 tracts (after the June 2014 call-system change)
+  - 2023–2025, 2020 tracts
+- **Heat:** tract-mean urban heat island index (°F above rural
+  reference, July 18–24 2019 model) and the heat zones from
+  `03_heat_zones_vulnerability.Rmd`.
+
+**Models:** Poisson pseudo-likelihood on the monthly rates, with tract
+fixed effects (each tract's own level) and month fixed effects (citywide
+seasonality, trends, COVID, the Dec 2012 gap, etc.). The coefficient of
+interest is **summer × heat**: how much larger the summer-to-rest ratio
+is per 1 °F of heat island intensity. Standard errors are clustered by
+tract.
+
+**Sensitivity analyses:** excluding 2020 (COVID); excluding
+student-heavy tracts (≥ 25% of residents enrolled in college, since
+students leave in summer); using 3am temperature instead of the index;
+heat zones instead of the continuous index.
+
+**What this is not:** proof that heat causes crime. Summer differs from
+the rest of the year in many ways (school out, tourism, daylight), and
+those may also differ between hot and cool tracts. Results are relative
+(ratios), not rates by neighbourhood. Nothing here is mapped by tract.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings, packages, paths
+
+```{r settings}
+outcomes      <- c("Violence", "SocDis", "Vandalism")
+include_guns  <- FALSE
+if (include_guns) outcomes <- c(outcomes, "Guns")
+summer_months <- 6:8
+student_cut   <- 25   # % of residents enrolled in college
+```
+
+```{r packages}
+pkgs <- c("readr", "dplyr", "tidyr", "ggplot2", "fixest", "tidycensus")
+missing <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(missing) > 0) {
+  stop("Please install first: install.packages(c(",
+       paste0('"', missing, '"', collapse = ", "), "))")
+}
+invisible(lapply(pkgs, library, character.only = TRUE))
+
+e911_dir <- "data/clean/911"
+zone_dir <- "data/clean/zones"
+out_dir  <- "data/clean/summer_excess"
+stopifnot(!grepl("data/raw", out_dir, fixed = TRUE))
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+## 1. Load 911 data and heat zones
+
+```{r load}
+ct_911 <- readr::cols(GEOID = "c", vintage = "c", ecometric = "c",
+                      year = "i", month = "i", date = readr::col_date(), value = "d")
+e10 <- readr::read_csv(file.path(e911_dir, "911_ct_monthly_2010_2022_std.csv"), col_types = ct_911)
+e20 <- readr::read_csv(file.path(e911_dir, "911_ct_monthly_2023_2025_std.csv"), col_types = ct_911)
+
+z10 <- readr::read_csv(file.path(zone_dir, "tract_zones_2010.csv"),
+                       col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |>
+  dplyr::select(GEOID, uhii_mean, ta_3am_mean, heat_zone)
+z20 <- readr::read_csv(file.path(zone_dir, "tract_zones_vulnerability_2020.csv"),
+                       col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |>
+  dplyr::select(GEOID, uhii_mean, ta_3am_mean, heat_zone)
+
+p1 <- e10 |>
+  dplyr::filter(ecometric %in% outcomes, year >= 2015, year <= 2022) |>
+  dplyr::inner_join(z10, by = "GEOID") |>
+  dplyr::mutate(period = "2015-2022 (2010 tracts)")
+p2 <- e20 |>
+  dplyr::filter(ecometric %in% outcomes, year >= 2023, year <= 2025) |>
+  dplyr::inner_join(z20, by = "GEOID") |>
+  dplyr::mutate(period = "2023-2025 (2020 tracts)")
+
+d <- dplyr::bind_rows(p1, p2) |>
+  dplyr::mutate(summer01  = as.integer(month %in% summer_months),
+                heat_zone = factor(heat_zone))
+
+d |> dplyr::group_by(period) |>
+  dplyr::summarise(tracts = dplyr::n_distinct(GEOID),
+                   months = dplyr::n_distinct(date),
+                   first = min(date), last = max(date),
+                   rows = dplyr::n(), .groups = "drop") |>
+  knitr::kable()
+```
+
+## 2. Student-heavy tracts (ACS)
+
+College students leave Boston in summer, which lowers a tract's summer
+rate for reasons unrelated to heat. Many student tracts are also hot
+(Fenway, Mission Hill), so this could hide a heat effect. ACS 2015–2019
+is used for 2010 tracts and the latest ACS for 2020 tracts.
+
+```{r students}
+if (Sys.getenv("CENSUS_API_KEY") == "") stop("Census API key not found.")
+
+get_college <- function(year) {
+  tidycensus::get_acs(geography = "tract", state = "MA", county = "Suffolk",
+                      year = year, survey = "acs5", output = "wide",
+                      variables = c(tot = "B14001_001", ug = "B14001_008",
+                                    grad = "B14001_009")) |>
+    dplyr::transmute(GEOID, pct_college = ifelse(totE > 0, 100 * (ugE + gradE) / totE, NA))
+}
+col10 <- get_college(2019)
+col20 <- NULL
+for (y in c(2024, 2023)) {
+  col20 <- tryCatch(get_college(y), error = function(e) NULL)
+  if (!is.null(col20)) break
+}
+
+students <- dplyr::bind_rows(
+  dplyr::mutate(col10, period = "2015-2022 (2010 tracts)"),
+  dplyr::mutate(col20, period = "2023-2025 (2020 tracts)"))
+
+d <- d |>
+  dplyr::left_join(students, by = c("period", "GEOID")) |>
+  dplyr::mutate(student_heavy = !is.na(pct_college) & pct_college >= student_cut)
+
+d |> dplyr::distinct(period, GEOID, heat_zone, student_heavy) |>
+  dplyr::count(period, heat_zone, student_heavy) |>
+  tidyr::pivot_wider(names_from = student_heavy, values_from = n,
+                     names_prefix = "student_heavy_") |>
+  knitr::kable(caption = "Student-heavy tracts by heat zone")
+```
+
+## 3. Descriptive: summer vs rest of year, by heat zone
+
+Tract-weighted means (each tract counts once) of the monthly rate per
+1,000 residents.
+
+```{r zone-ratios}
+zone_tab <- d |>
+  dplyr::group_by(period, ecometric, heat_zone) |>
+  dplyr::summarise(n_tracts   = dplyr::n_distinct(GEOID),
+                   summer     = mean(value[summer01 == 1]),
+                   rest       = mean(value[summer01 == 0]),
+                   .groups = "drop") |>
+  dplyr::mutate(summer_to_rest = summer / rest,
+                excess_per_1000 = summer - rest)
+
+knitr::kable(zone_tab, digits = 3)
+
+ggplot(zone_tab, aes(heat_zone, summer_to_rest, colour = period, group = period)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_point(size = 2.5) + geom_line() +
+  facet_wrap(~ ecometric) +
+  labs(x = "Heat zone (1 = coolest, 5 = hottest)",
+       y = "Summer rate ÷ rest-of-year rate",
+       title = "Summer increase in 911 calls by heat zone") +
+  theme_minimal() + theme(legend.position = "bottom")
+```
+
+Seasonal shape by zone (each zone's monthly mean divided by its own
+annual mean, so zones with very different levels can be compared):
+
+```{r seasonal-shape, fig.height = 8}
+d |>
+  dplyr::group_by(period, ecometric, heat_zone, month) |>
+  dplyr::summarise(m = mean(value), .groups = "drop") |>
+  dplyr::group_by(period, ecometric, heat_zone) |>
+  dplyr::mutate(relative = m / mean(m)) |>
+  ggplot(aes(month, relative, colour = heat_zone)) +
+  annotate("rect", xmin = 5.5, xmax = 8.5, ymin = -Inf, ymax = Inf,
+           alpha = 0.12, fill = "orange") +
+  geom_hline(yintercept = 1, colour = "grey60") +
+  geom_line() +
+  scale_x_continuous(breaks = 1:12, labels = substr(month.abb, 1, 1)) +
+  scale_colour_brewer(palette = "YlOrRd", name = "Heat zone") +
+  facet_grid(ecometric ~ period, scales = "free_y") +
+  labs(x = NULL, y = "Monthly rate relative to the zone's annual mean") +
+  theme_minimal()
+```
+
+### Tract-level summer ratios
+
+```{r tract-ratios, fig.height = 7}
+tract <- d |>
+  dplyr::group_by(period, ecometric, GEOID, heat_zone, uhii_mean, student_heavy) |>
+  dplyr::summarise(summer = mean(value[summer01 == 1]),
+                   rest   = mean(value[summer01 == 0]), .groups = "drop") |>
+  dplyr::mutate(summer_to_rest = ifelse(rest > 0, summer / rest, NA),
+                excess_per_1000 = summer - rest)
+
+cat("Tracts with a zero rest-of-year rate (ratio undefined):",
+    sum(tract$rest == 0), "of", nrow(tract), "\n")
+
+ggplot(dplyr::filter(tract, !is.na(summer_to_rest)),
+       aes(heat_zone, summer_to_rest)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_boxplot(outlier.size = 0.6, fill = "grey90") +
+  scale_y_log10() +
+  facet_grid(period ~ ecometric) +
+  labs(x = "Heat zone", y = "Summer ÷ rest of year (log scale)") +
+  theme_minimal()
+```
+
+## 4. Models: does the summer increase grow with heat?
+
+```{r model-helpers}
+fit_cont <- function(dd, heat_var = "uhii_mean") {
+  dd$heat <- dd[[heat_var]]
+  fixest::fepois(value ~ summer01:heat | GEOID + date, data = dd,
+                 cluster = ~ GEOID, notes = FALSE)
+}
+fit_zone <- function(dd) {
+  fixest::fepois(value ~ i(heat_zone, summer01, ref = "1") | GEOID + date,
+                 data = dd, cluster = ~ GEOID, notes = FALSE)
+}
+tidy_fx <- function(fit) {
+  ct <- fixest::coeftable(fit)
+  ci <- confint(fit)
+  data.frame(term = rownames(ct),
+             ratio = exp(ct[, 1]), lo = exp(ci[, 1]), hi = exp(ci[, 2]),
+             p = ct[, 4], n_obs = stats::nobs(fit), row.names = NULL)
+}
+```
+
+```{r models}
+specs <- list(
+  "main (heat island index)"   = function(dd) fit_cont(dd),
+  "excl. 2020"                 = function(dd) fit_cont(dplyr::filter(dd, year != 2020)),
+  "excl. student-heavy tracts" = function(dd) fit_cont(dplyr::filter(dd, !student_heavy)),
+  "3am temperature"            = function(dd) fit_cont(dd, "ta_3am_mean")
+)
+
+results <- list()
+for (per in unique(d$period)) for (oc in outcomes) {
+  dd <- dplyr::filter(d, period == per, ecometric == oc)
+  for (s in names(specs)) {
+    if (s == "excl. 2020" && !grepl("2015", per)) next
+    r <- tryCatch(tidy_fx(specs[[s]](dd)), error = function(e) NULL)
+    if (!is.null(r)) results[[length(results) + 1]] <-
+      dplyr::mutate(r, period = per, outcome = oc, spec = s)
+  }
+}
+res_cont <- dplyr::bind_rows(results)
+
+knitr::kable(
+  res_cont |> dplyr::select(period, outcome, spec, ratio, lo, hi, p, n_obs),
+  digits = 3,
+  caption = "Ratio = how much larger the summer-to-rest ratio is per 1 °F (index or 3am temperature). 1.00 = no difference.")
+```
+
+```{r forest, fig.height = 6}
+ggplot(res_cont, aes(ratio, spec, colour = period)) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(aes(xmin = lo, xmax = hi),
+                  position = position_dodge(width = 0.5)) +
+  facet_wrap(~ outcome) +
+  labs(x = "Change in summer-to-rest ratio per 1 °F (95% CI)", y = NULL,
+       title = "Is the summer increase larger in hotter tracts?") +
+  theme_minimal() + theme(legend.position = "bottom")
+```
+
+### Heat zones instead of the continuous index
+
+Each coefficient compares a zone's summer-to-rest ratio with Zone 1
+(coolest).
+
+```{r models-zone}
+zres <- list()
+for (per in unique(d$period)) for (oc in outcomes) {
+  dd <- dplyr::filter(d, period == per, ecometric == oc)
+  r <- tryCatch(tidy_fx(fit_zone(dd)), error = function(e) NULL)
+  if (!is.null(r)) zres[[length(zres) + 1]] <- dplyr::mutate(r, period = per, outcome = oc)
+}
+res_zone <- dplyr::bind_rows(zres) |>
+  dplyr::mutate(zone = sub("^heat_zone::(\\d+):summer01$", "\\1", term))
+
+knitr::kable(res_zone |> dplyr::select(period, outcome, zone, ratio, lo, hi, p),
+             digits = 3)
+
+ggplot(res_zone, aes(zone, ratio, colour = period)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(aes(ymin = lo, ymax = hi), position = position_dodge(width = 0.4)) +
+  facet_wrap(~ outcome) +
+  labs(x = "Heat zone (vs Zone 1)", y = "Summer-to-rest ratio relative to Zone 1 (95% CI)") +
+  theme_minimal() + theme(legend.position = "bottom")
+```
+
+## 5. Save
+
+```{r save}
+readr::write_csv(zone_tab, file.path(out_dir, "zone_summer_ratios.csv"))
+readr::write_csv(tract,    file.path(out_dir, "tract_summer_ratios.csv"))
+readr::write_csv(res_cont, file.path(out_dir, "model_results_continuous.csv"))
+readr::write_csv(res_zone, file.path(out_dir, "model_results_zones.csv"))
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

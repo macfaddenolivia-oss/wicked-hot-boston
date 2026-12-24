@@ -1,0 +1,69 @@
+---
+title: "07d – Export 2019 land cover and density for the website"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    code_folding: show
+---
+
+## Purpose
+
+Copies the 2019 land cover and density results from `08b` into small files the website reads, rounded for display. No new calculations: values are taken from `08b`'s outputs as they are.
+
+Outputs to `data/site/`:
+
+- `zone_landcover.csv`: by heat zone (and all analysis tracts): residents per square mile, % tree canopy, buildings, roads, other paved, impervious (of land).
+- `tract_landcover.csv`: by tract (GEOID): the same land cover shares, for a "What's on the ground" map layer.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r settings}
+f_zone  <- "data/clean/landcover/zone_density_landcover_2019.csv"   # from 08b
+f_tract <- "data/clean/landcover/tract_landcover_2019.csv"          # from 08b
+f_tr    <- "data/site/tracts.geojson"                               # from 07
+out_dir <- "data/site"
+stopifnot(file.exists(f_zone), file.exists(f_tract), file.exists(f_tr))
+```
+
+## By heat zone
+
+```{r zone}
+zone <- readr::read_csv(f_zone) |>
+  dplyr::transmute(heat_zone, tracts,
+                   residents_per_sqmi,
+                   pct_canopy = round(pct_canopy, 1), pct_building = round(pct_building, 1),
+                   pct_road = round(pct_road, 1), pct_paved = round(pct_paved, 1),
+                   pct_imperv = round(pct_imperv, 1), land_cover_year)
+stopifnot(nrow(zone) == 6, all(zone$land_cover_year == 2019))
+readr::write_csv(zone, file.path(out_dir, "zone_landcover.csv"), na = "")
+knitr::kable(zone, caption = "zone_landcover.csv (blank heat_zone = all analysis tracts)")
+```
+
+## By tract
+
+```{r tract}
+tl <- readr::read_csv(f_tract, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::transmute(GEOID,
+                   pct_canopy = round(pct_canopy, 1), pct_building = round(pct_building, 1),
+                   pct_road = round(pct_road, 1), pct_paved = round(pct_paved, 1),
+                   pct_imperv = round(pct_imperv, 1), land_cover_year)
+site_ids <- sf::st_drop_geometry(sf::st_read(f_tr, quiet = TRUE))$GEOID
+cat("Tracts:", nrow(tl), "| matching the site's tracts.geojson:", sum(tl$GEOID %in% site_ids),
+    "| site tracts without land cover:", sum(!site_ids %in% tl$GEOID), "\n")
+stopifnot(!any(duplicated(tl$GEOID)), all(tl$GEOID %in% site_ids))
+readr::write_csv(tl, file.path(out_dir, "tract_landcover.csv"))
+summary(tl[, -1])
+```
+
+Site tracts without land cover (if any) are tracts outside the analysis set; the map should show them as "no data".
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

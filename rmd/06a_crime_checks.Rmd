@@ -1,0 +1,327 @@
+---
+title: "06a – Boston Police incident reports: structure, coding and time checks"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## What this script does
+
+**Input (read-only):** the yearly Crime Incident Reports CSVs from
+Analyze Boston in `data/raw/crime/` (file names are random, e.g.
+`tmp3apxsafn.csv`; years are read from the data), plus
+`rmsoffensecodes.xlsx` and `rmscrimeincidentfieldexplanation.xlsx`.
+
+**It checks, without changing any values:**
+
+1.  Which years and dates each file covers; overlaps between files.
+2.  The two coding systems (2015–2018 vs 2019+): offense codes, groups,
+    descriptions, the shooting flag.
+3.  **Time zone:** whether 2023+ timestamps (ending `+00`) are UTC, by
+    comparing hour-of-day patterns across years. This decides whether
+    dates need shifting in the daily analysis.
+4.  Duplicates (one incident can have several offense rows).
+5.  Location quality: missing, zero or out-of-Boston coordinates, by
+    year.
+6.  Daily totals over time, to spot gaps (e.g. the 2019 system change).
+7.  Assignment of incidents to 2020 tracts, heat zones, 100 m heat
+    classes and the downtown heat-island core.
+
+**It produces** a table of offense descriptions by coding era
+(`data/clean/crime/offense_descriptions_by_era.csv`) so we can agree on
+outcome definitions (e.g. aggravated assault, shootings) before
+modelling, and a standardised incident file (`incidents_std.csv.gz`)
+with values unchanged and a few added columns.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 5)
+```
+
+## 0. Packages and paths
+
+```{r packages}
+pkgs <- c("readr", "dplyr", "tidyr", "ggplot2", "sf", "terra", "readxl")
+missing <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(missing) > 0) {
+  stop("Please install first: install.packages(c(",
+       paste0('"', missing, '"', collapse = ", "), "))")
+}
+invisible(lapply(pkgs, library, character.only = TRUE))
+
+crime_dir <- "data/raw/crime"
+out_dir   <- "data/clean/crime"
+stopifnot(!grepl("data/raw", out_dir, fixed = TRUE))
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+files <- list.files(crime_dir, pattern = "\\.csv$", full.names = TRUE)
+files
+```
+
+## 1. Read all files (as text)
+
+```{r read}
+raw <- dplyr::bind_rows(lapply(files, function(f) {
+  readr::read_csv(f, col_types = readr::cols(.default = "c"), na = c("", "NA")) |>
+    dplyr::mutate(source_file = basename(f))
+}))
+c(rows = nrow(raw), cols = ncol(raw))
+names(raw)
+
+raw |>
+  dplyr::group_by(source_file) |>
+  dplyr::summarise(rows = dplyr::n(),
+                   years = paste(sort(unique(YEAR)), collapse = ", "),
+                   first = min(substr(OCCURRED_ON_DATE, 1, 10), na.rm = TRUE),
+                   last  = max(substr(OCCURRED_ON_DATE, 1, 10), na.rm = TRUE),
+                   ts_with_plus00 = sum(grepl("\\+00$", OCCURRED_ON_DATE)),
+                   .groups = "drop") |>
+  dplyr::arrange(first) |>
+  knitr::kable()
+```
+
+Incident numbers appearing in more than one file (possible overlap):
+
+```{r overlap}
+raw |>
+  dplyr::distinct(INCIDENT_NUMBER, source_file) |>
+  dplyr::count(INCIDENT_NUMBER) |>
+  dplyr::summarise(incidents = dplyr::n(), in_more_than_one_file = sum(n > 1))
+```
+
+## 2. Standardised columns (originals kept)
+
+```{r standardise}
+inc <- raw |>
+  dplyr::mutate(
+    ts_raw     = OCCURRED_ON_DATE,
+    ts_has_utc = grepl("\\+00$", ts_raw),
+    date       = as.Date(substr(ts_raw, 1, 10)),
+    year       = as.integer(YEAR),
+    month      = as.integer(MONTH),
+    hour       = as.integer(HOUR),
+    ts_hour    = as.integer(substr(ts_raw, 12, 13)),
+    dow        = trimws(DAY_OF_WEEK),
+    code       = suppressWarnings(as.integer(OFFENSE_CODE)),   # "02629" and "2629" -> 2629
+    desc       = trimws(toupper(OFFENSE_DESCRIPTION)),
+    era        = ifelse(year <= 2018, "2015-2018", "2019+"),
+    shooting   = dplyr::case_when(SHOOTING %in% c("Y", "1") ~ TRUE,
+                                  SHOOTING %in% c("0") | is.na(SHOOTING) ~ FALSE,
+                                  TRUE ~ NA),
+    lat        = suppressWarnings(as.numeric(Lat)),
+    lon        = suppressWarnings(as.numeric(Long)))
+
+inc |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(rows = dplyr::n(),
+                   bad_date = sum(is.na(date)),
+                   date_year_mismatch = sum(format(date, "%Y") != as.character(year), na.rm = TRUE),
+                   hour_col_vs_timestamp_differ = sum(hour != ts_hour, na.rm = TRUE),
+                   code_not_numeric = sum(is.na(code)),
+                   shooting_values = paste(sort(unique(SHOOTING), na.last = TRUE), collapse = "/"),
+                   shootings = sum(shooting, na.rm = TRUE),
+                   .groups = "drop") |>
+  knitr::kable()
+```
+
+## 3. Time zone check (2023+ timestamps ending in `+00`)
+
+If 2023+ times were UTC, Boston's daily pattern would appear shifted 4–5
+hours later than in earlier years (e.g. the overnight low moving from
+\~5am to \~9–10am).
+
+```{r timezone, fig.height = 5}
+hour_share <- inc |>
+  dplyr::filter(!is.na(hour)) |>
+  dplyr::mutate(group = dplyr::case_when(year <= 2018 ~ "2015-2018",
+                                         year <= 2022 ~ "2019-2022",
+                                         TRUE ~ "2023+ (+00 timestamps)")) |>
+  dplyr::count(group, hour) |>
+  dplyr::group_by(group) |>
+  dplyr::mutate(share = n / sum(n)) |>
+  dplyr::ungroup()
+
+ggplot(hour_share, aes(hour, share, colour = group)) +
+  geom_line(linewidth = 0.8) +
+  scale_x_continuous(breaks = seq(0, 23, 3)) +
+  labs(x = "Hour of day (as recorded)", y = "Share of incidents", colour = NULL,
+       title = "Hour-of-day pattern by period") +
+  theme_minimal() + theme(legend.position = "bottom")
+
+hour_share |>
+  dplyr::group_by(group) |>
+  dplyr::summarise(quietest_hour = hour[which.min(share)],
+                   busiest_hour  = hour[which.max(share)],
+                   share_midnight_exact = share[hour == 0], .groups = "drop") |>
+  knitr::kable(digits = 3)
+```
+
+Best lag (in hours) that aligns the 2023+ curve with 2019–2022 (0 =
+already in local time; 4–5 = UTC):
+
+```{r timezone-shift}
+ref <- hour_share |> dplyr::filter(group == "2019-2022") |> dplyr::arrange(hour) |> dplyr::pull(share)
+new <- hour_share |> dplyr::filter(group == "2023+ (+00 timestamps)") |> dplyr::arrange(hour) |> dplyr::pull(share)
+shift_fit <- sapply(0:23, function(k) {
+  shifted <- new[((0:23 + k) %% 24) + 1]
+  sum((shifted - ref)^2)
+})
+data.frame(shift_hours = 0:23, sq_diff = round(shift_fit, 5)) |>
+  dplyr::arrange(sq_diff) |> head(5) |> knitr::kable()
+```
+
+Note: many records have time exactly `00:00` (unknown time recorded as
+midnight); the "share at midnight" column shows how common that is.
+
+## 4. Duplicates and incidents vs offense rows
+
+```{r duplicates}
+inc |>
+  dplyr::group_by(era) |>
+  dplyr::summarise(rows = dplyr::n(),
+                   incidents = dplyr::n_distinct(INCIDENT_NUMBER),
+                   rows_per_incident = round(rows / incidents, 2),
+                   exact_duplicate_rows = sum(duplicated(dplyr::pick(INCIDENT_NUMBER, OFFENSE_CODE,
+                                                                     OCCURRED_ON_DATE, Lat, Long))),
+                   .groups = "drop") |>
+  knitr::kable()
+```
+
+## 5. Offense coding by era
+
+Descriptions with counts per era, for the categories relevant to heat
+studies. The full table is saved for review.
+
+```{r offenses}
+desc_tab <- inc |>
+  dplyr::count(era, code, desc, OFFENSE_CODE_GROUP) |>
+  tidyr::pivot_wider(id_cols = c(code, desc), names_from = era, values_from = n,
+                     values_fill = 0, values_fn = sum) |>
+  dplyr::arrange(dplyr::desc(`2015-2018` + `2019+`))
+readr::write_csv(desc_tab, file.path(out_dir, "offense_descriptions_by_era.csv"))
+
+key <- "ASSAULT|BATTERY|SHOOT|SHOT|MURDER|HOMICIDE|MANSLAUGHTER|ROBBERY|WEAPON|FIREARM|GUN|KNIFE|THREAT|AFFRAY|FIGHT|DISORDERLY|VANDAL|DAMAGE|DRUNK|INTOX|DISTURB"
+desc_tab |>
+  dplyr::filter(grepl(key, desc)) |>
+  knitr::kable(caption = "Heat-relevant offense descriptions, counts by era")
+
+# 2015-2018 offense groups (dropped after 2019)
+inc |> dplyr::filter(era == "2015-2018") |>
+  dplyr::count(OFFENSE_CODE_GROUP, sort = TRUE) |> head(30) |> knitr::kable()
+```
+
+BPD offense code list (for mapping codes across eras):
+
+```{r codebook}
+xl <- list.files(crime_dir, pattern = "offense.*\\.xlsx$", full.names = TRUE, ignore.case = TRUE)
+if (length(xl)) {
+  codes <- readxl::read_excel(xl[1])
+  cat("Offense code list:", nrow(codes), "rows; columns:", paste(names(codes), collapse = ", "), "\n")
+  head(codes, 15) |> knitr::kable()
+}
+```
+
+## 6. Location quality
+
+```{r locations}
+bbox <- list(lat = c(42.22, 42.41), lon = c(-71.20, -70.98))   # Boston, generous
+inc <- inc |>
+  dplyr::mutate(loc_ok = !is.na(lat) & !is.na(lon) & lat != 0 & lon != 0 &
+                  dplyr::between(lat, bbox$lat[1], bbox$lat[2]) &
+                  dplyr::between(lon, bbox$lon[1], bbox$lon[2]))
+inc |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(rows = dplyr::n(),
+                   missing_coords = sum(is.na(lat) | is.na(lon)),
+                   zero_or_minus1 = sum(lat %in% c(0, -1) | lon %in% c(0, -1), na.rm = TRUE),
+                   pct_usable = round(100 * mean(loc_ok), 1), .groups = "drop") |>
+  knitr::kable()
+```
+
+## 7. Daily totals over time (gaps?)
+
+```{r daily-totals, fig.height = 4}
+daily <- inc |> dplyr::distinct(INCIDENT_NUMBER, date) |> dplyr::count(date)
+ggplot(daily, aes(date, n)) +
+  geom_line(linewidth = 0.2, colour = "grey40") +
+  geom_smooth(method = "loess", span = 0.1, se = FALSE, colour = "#d7301f") +
+  labs(x = NULL, y = "Incidents per day") +
+  theme_minimal()
+
+all_days <- data.frame(date = seq(min(daily$date), max(daily$date), by = "day"))
+gaps <- dplyr::left_join(all_days, daily, by = "date") |>
+  dplyr::mutate(n = ifelse(is.na(n), 0, n),
+                low = n < 0.3 * stats::median(n))
+cat("Days with no incidents:", sum(gaps$n == 0),
+    "| days below 30% of median:", sum(gaps$low), "\n")
+head(dplyr::filter(gaps, low), 30) |> knitr::kable()
+```
+
+## 8. Assign locations to tracts and heat
+
+```{r assign}
+tr20 <- sf::st_read("data/raw/tracts/census_tracts_boston_2020.json", quiet = TRUE)
+id_col <- grep("^GEOID", names(tr20), value = TRUE, ignore.case = TRUE)[1]
+tr20 <- tr20 |> dplyr::transmute(GEOID = as.character(.data[[id_col]]))
+
+cls  <- terra::rast("data/clean/heat/polygons/heat_classes_uhii_100m.tif")
+u100 <- terra::rast("data/clean/heat/uhii_100m.tif")
+core <- sf::st_read("data/clean/heat/polygons/heat_island_cores_uhii.gpkg", quiet = TRUE) |>
+  sf::st_union()
+zones <- readr::read_csv("data/clean/zones/tract_zones_vulnerability_2020.csv",
+                         col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, heat_zone, analysis_tract)
+
+pts <- inc |>
+  dplyr::filter(loc_ok) |>
+  dplyr::distinct(INCIDENT_NUMBER, lat, lon) |>
+  sf::st_as_sf(coords = c("lon", "lat"), crs = 4326, remove = FALSE) |>
+  sf::st_transform(sf::st_crs(terra::crs(u100)))
+
+pts <- sf::st_join(pts, sf::st_transform(tr20, sf::st_crs(pts)), join = sf::st_within)
+pts$heat_class <- terra::extract(cls,  terra::vect(pts))[, 2]
+pts$uhii_100m  <- terra::extract(u100, terra::vect(pts))[, 2]
+pts$in_core    <- as.integer(sf::st_intersects(pts, sf::st_transform(core, sf::st_crs(pts)),
+                                               sparse = FALSE)[, 1])
+loc <- sf::st_drop_geometry(pts) |> dplyr::left_join(zones, by = "GEOID")
+
+data.frame(
+  located_incidents = nrow(loc),
+  in_a_2020_tract   = sum(!is.na(loc$GEOID)),
+  in_analysis_tract = sum(loc$analysis_tract %in% TRUE),
+  with_heat_class   = sum(!is.na(loc$heat_class)),
+  in_core           = sum(loc$in_core == 1)) |>
+  knitr::kable()
+
+loc |> dplyr::count(heat_class) |> knitr::kable(caption = "Incidents by 100 m heat class")
+```
+
+## 9. Save standardised incidents
+
+Original columns kept as text; added: parsed date/hour, integer code,
+era, shooting (TRUE/FALSE), location flag, tract, heat zone, heat class,
+UHII, core.
+
+```{r save}
+out <- inc |>
+  dplyr::left_join(dplyr::select(loc, INCIDENT_NUMBER, GEOID, heat_zone, analysis_tract,
+                                 heat_class, uhii_100m, in_core) |>
+                     dplyr::distinct(INCIDENT_NUMBER, .keep_all = TRUE),
+                   by = "INCIDENT_NUMBER")
+readr::write_csv(out, file.path(out_dir, "incidents_std.csv.gz"))
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

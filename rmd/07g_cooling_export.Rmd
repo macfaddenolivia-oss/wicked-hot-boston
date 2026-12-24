@@ -1,0 +1,82 @@
+---
+title: "07g – Export the cooling-access results for the website"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+Copies the results of `12_cooling_access` into `data/site/` for the website.
+Nothing is recalculated. Locations are converted to longitude and latitude
+(WGS 84) for the map. Run after `12`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r bcyf-display}
+# Display only: the access results from 12 are not changed.
+# 1. Analyze Boston's community centers file (updated May 2018, modified
+#    2024-05-20) ends some site names in "*". The meaning is not documented,
+#    in the file, so the map shows the name without it. The original name is
+#    kept in `name_source`, and `source_asterisk` records which names had it.
+#    The check below compares the starred names with the city's community
+#    center pools list; `has_pool` is set from the star.
+# 2. Tobin appears twice in the source (row 14 "Tobin" and row 35
+#    "BCYF Tobin Community Center", same address, 1481 Tremont St). The map
+#    keeps one marker (row 14, which has a phone number). A duplicate cannot
+#    change anyone's nearest-center distance, so the results in 12 hold.
+tidy_bcyf_for_map <- function(x) {
+  n_in <- nrow(x)
+  dup  <- "BCYF Tobin Community Center"
+  stopifnot(sum(x$name == dup) == 1, sum(trimws(sub("\\*$", "", x$name)) == "Tobin") == 1)
+  x <- x[x$name != dup, ]
+  x$name_source     <- x$name
+  x$source_asterisk <- grepl("\\*\\s*$", x$name)
+  x$name            <- trimws(sub("\\*\\s*$", "", x$name))
+  # Check the asterisk against the city's own pools list: if every starred
+  # center is also in community_center_pools.json, the star marks a pool.
+  pools_file <- "data/raw/cooling/community_center_pools.json"
+  stopifnot(file.exists(pools_file))
+  pools <- sf::st_read(pools_file, quiet = TRUE)
+  stopifnot("SITE" %in% names(pools))
+  norm <- function(v) {
+    v <- tolower(v)
+    v <- gsub("\\*|bcyf|community center|pool|[[:punct:]]", " ", v)
+    trimws(gsub("\\s+", " ", v))
+  }
+  starred   <- x$name[x$source_asterisk]
+  unmatched <- starred[!norm(starred) %in% norm(pools$SITE)]
+  cat("Starred centers also in the pools list:", length(starred) - length(unmatched),
+      "of", length(starred), "\n")
+  if (length(unmatched)) cat("Not matched by name (check by hand):", paste(unmatched, collapse = "; "), "\n")
+  x$has_pool <- x$source_asterisk
+  cat("BCYF centers:", n_in, "in source export,", nrow(x), "on the map;",
+      sum(x$source_asterisk), "names had a trailing *\n")
+  x
+}
+```
+
+```{r export}
+in_dir  <- "data/clean/cooling"
+out_dir <- "data/site"
+files <- c("cooling_access.csv", "cooling_centers_2026.geojson", "bcyf_centers.geojson", "bpl_libraries.geojson")
+stopifnot(all(file.exists(file.path(in_dir, files))), dir.exists(out_dir))
+
+acc <- readr::read_csv(file.path(in_dir, "cooling_access.csv"), show_col_types = FALSE)
+readr::write_csv(acc, file.path(out_dir, "cooling_access.csv"))
+
+for (f in files[-1]) {
+  x <- sf::st_read(file.path(in_dir, f), quiet = TRUE) |> sf::st_transform(4326)
+  if (f == "bcyf_centers.geojson") x <- tidy_bcyf_for_map(x)
+  sf::st_write(x, file.path(out_dir, f), delete_dsn = TRUE, quiet = TRUE)
+  cat(f, ":", nrow(x), "locations\n")
+}
+knitr::kable(dplyr::filter(acc, within_m == 800, by == "heat_zone"), digits = 3,
+             caption = "Check: residents within 800 m, by heat zone (as in 12)")
+```
+
+The 2026 cooling-center hours come from the city's 2026 list
+(`data/raw/cooling/BCYF_Cooling_Centers_2026.docx`). Community center
+locations come from Analyze Boston's Community Centers dataset (description:
+updated May 2018; record modified 2024-05-20).

@@ -1,0 +1,428 @@
+---
+title: "10 – Sensitivity analysis: leaving out the COVID-19 pandemic period"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Purpose
+
+Police reporting, policing activity and where people spent their time
+all changed during the COVID-19 pandemic. This file re-fits the site's
+headline models **(a) leaving out calendar year 2020** and **(b) leaving
+out the pandemic period**, and compares each with the main result.
+
+Pandemic period used here: **March 10, 2020 (Massachusetts state of
+emergency declared) to June 15, 2021 (state of emergency ended)**. Check
+these two dates against an official source before reporting them; change
+`covid_start` and `covid_end` below if needed.
+
+Headline results re-fitted, each exactly as in the file named:
+
+| Result | Model as in |
+|------------------------------------|------------------------------------|
+| Change per +5 °F, all year, six police incident types | `06b` (linear, lags 0–3) |
+| Night vs daytime, per +5 °F, all year (aggravated assault) | `06b` timing |
+| Hot nights (May–Sep): night ÷ daytime ratio (aggravated assault, disorder) | `06c` section 9c |
+| Gunfire per +5 °F, all year (all gunfire, shooting victims) | `06l` |
+| Hot nights (May–Sep): night ÷ daytime ratio (shooting victims) | `06l` section 7 |
+| Extra aggravated assaults, highest minus lowest poverty fifth | `09` |
+
+**How days are left out.** Outcomes on the left-out days are set to
+missing and their rows are kept, so the lagged temperatures of the days
+around them are unchanged (as in the "Excluding 2020" check in `06b` and
+`06c`). In the poverty model, the left-out days are dropped, and
+baseline rates are recalculated on the days that remain.
+
+**Inputs only read, never changed.** Outputs go to
+`data/clean/daily/covid_sensitivity/`. No other file is changed. Run
+after `06b`, `06c`, `06l` and `09`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+library(splines)
+
+study_start <- as.Date("2015-06-15")
+study_end   <- as.Date("2025-12-31")
+covid_start <- as.Date("2020-03-10")   # Massachusetts state of emergency declared (check)
+covid_end   <- as.Date("2021-06-15")   # state of emergency ended (check)
+excluded_days <- c(as.Date("2024-02-05"),
+                   seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+max_lag <- 3
+summer  <- 5:9
+hot_night_thr <- 70
+
+f_daily <- "data/clean/daily/daily_counts_by_group.csv"             # 06b
+f_gun   <- "data/clean/daily/gunfire/gunfire_daily_counts.csv"      # 06l
+f_wx    <- "data/clean/weather/logan_daily.csv"                     # 05
+f_inc   <- "data/clean/crime/incidents_std.csv.gz"                  # 06a
+f_lu20  <- "data/clean/landuse/tract_landuse_2020.csv"              # 04c
+f_z20   <- "data/clean/zones/tract_zones_vulnerability_2020.csv"    # 03
+f_lc19  <- "data/clean/landcover/tract_landcover_2019.csv"          # 08b (same tract set as 09)
+
+# Existing results, read only to check that the main models are reproduced
+f_old_sens <- "data/clean/daily/sensitivity_per5F.csv"
+f_old_tim  <- "data/clean/daily/timing_per5F.csv"
+f_old_sdn  <- "data/clean/daily/summer/summer_day_night.csv"
+f_old_g5   <- "data/clean/daily/gunfire/gunfire_per5F.csv"
+f_old_gsn  <- "data/clean/daily/gunfire/gunfire_summer_night_vs_day.csv"
+f_old_pov  <- "data/clean/daily/modification_extra/poverty_extra_Q5_minus_Q1.csv"
+
+out_dir <- "data/clean/daily/covid_sensitivity"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_daily), file.exists(f_gun), file.exists(f_wx), file.exists(f_inc),
+          file.exists(f_lu20), file.exists(f_z20), file.exists(f_lc19))
+
+windows <- c("Main (all days)", "Excluding 2020", "Excluding pandemic period")
+keep_fun <- list(
+  "Main (all days)"           = function(date) rep(TRUE, length(date)),
+  "Excluding 2020"            = function(date) format(date, "%Y") != "2020",
+  "Excluding pandemic period" = function(date) !(date >= covid_start & date <= covid_end))
+
+police_outcomes <- c("agg_assault", "simple_assault", "robbery", "disorder", "vandalism", "threats")
+labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+            robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+            threats = "Threats", all_gunfire = "All gunfire", victim_shootings = "Shooting victims")
+
+cat("Days left out: 2020 =", sum(format(seq(study_start, study_end, "day"), "%Y") == "2020"),
+    "| pandemic period =", as.numeric(covid_end - covid_start + 1), "\n")
+```
+
+## 1. Weather, holidays, daily data
+
+```{r data}
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2026, function(y) c(                       # as in 06b
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::select(date, tmax_f, tmin_f, prcp_in) |>
+  dplyr::mutate(hot_night = as.integer(tmin_f >= hot_night_thr))
+
+daily <- readr::read_csv(f_daily, col_types = readr::cols(date = "D", group = "c", .default = "d"))
+gun   <- readr::read_csv(f_gun,   col_types = readr::cols(date = "D", group = "c", .default = "d"))
+
+prep <- function(df, g) {
+  df |>
+    dplyr::filter(group == g, date >= study_start, date <= study_end) |>
+    dplyr::select(-group) |>
+    dplyr::left_join(wx, by = "date") |>
+    dplyr::mutate(year = as.integer(format(date, "%Y")), month = as.integer(format(date, "%m")),
+                  dow = format(date, "%u"), stratum = factor(paste(year, month, dow, sep = "-")),
+                  holiday = as.integer(date %in% holidays)) |>
+    dplyr::arrange(date)
+}
+dsets <- list(
+  police = lapply(setNames(nm = c("Citywide", "Daytime (06-17)", "Night (18-05)")), function(g) prep(daily, g)),
+  gun    = lapply(setNames(nm = c("Citywide", "Daytime (06-17)", "Night (18-05)")), function(g) prep(gun, g)))
+
+ref_temp <- unname(round(stats::quantile(dsets$police$Citywide$tmax_f, 0.5, na.rm = TRUE)))
+cat("Reference temperature (median daily max):", ref_temp, "°F\n")
+
+# Outcomes on left-out days set to missing; rows kept so lags stay in order
+apply_window <- function(d, outcome, w) {
+  d[[outcome]][!keep_fun[[w]](d$date)] <- NA
+  d
+}
+```
+
+## 2. Model functions (as in 06b, 06c and 06l)
+
+```{r functions}
+drop_empty_strata <- function(y, stratum) {
+  tot <- tapply(y, stratum, sum, na.rm = TRUE)
+  y[stratum %in% names(tot)[tot == 0]] <- NA
+  y
+}
+
+# 06b / 06l: linear temperature, lags 0–3; cumulative change per +5 °F
+fit_per5 <- function(d, outcome) {
+  cb <- dlnm::crossbasis(d$tmax_f, lag = max_lag, argvar = list(fun = "lin"),
+                         arglag = list(fun = "ns", knots = dlnm::logknots(max_lag, 2)))
+  d$y <- drop_empty_strata(d[[outcome]], d$stratum)
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum, family = quasipoisson,
+                  data = d, na.action = "na.exclude")
+  p <- dlnm::crosspred(cb, mod, at = ref_temp + 5, cen = ref_temp, cumul = TRUE)
+  data.frame(log_rr = unname(p$allfit), se = unname(p$allse))
+}
+
+# 06c / 06l: 0/1 exposure (hot night), lags 0–3, May–September only
+fit_hotnight <- function(d, outcome) {
+  cb <- dlnm::crossbasis(d$hot_night, lag = max_lag, argvar = list(fun = "lin"),
+                         arglag = list(fun = "integer"))
+  y <- d[[outcome]]; y[!d$month %in% summer] <- NA
+  d$y <- drop_empty_strata(y, d$stratum)
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum, family = quasipoisson,
+                  data = d, na.action = "na.exclude")
+  p <- dlnm::crosspred(cb, mod, at = 1, cen = 0, cumul = TRUE)
+  data.frame(log_rr = unname(p$allfit), se = unname(p$allse))
+}
+
+safe <- function(expr, what) tryCatch(expr, error = function(e) {
+  cat("Fit failed:", what, "-", conditionMessage(e), "\n"); NULL })
+
+# One estimate on the ratio scale, with 95% CI and two-sided p
+as_row <- function(analysis, outcome, w, log_est, se) data.frame(
+  analysis = analysis, outcome = labels[[outcome]], window = w,
+  estimate = exp(log_est), lo = exp(log_est - 1.96 * se), hi = exp(log_est + 1.96 * se),
+  p = 2 * pnorm(-abs(log_est / se)), row.names = NULL)
+ratio_row <- function(analysis, outcome, w, night, day)
+  as_row(analysis, outcome, w, night$log_rr - day$log_rr, sqrt(night$se^2 + day$se^2))
+```
+
+## 3. Change per +5 °F, all year
+
+```{r per5}
+per5 <- dplyr::bind_rows(
+  lapply(police_outcomes, function(o) dplyr::bind_rows(lapply(windows, function(w) {
+    r <- safe(fit_per5(apply_window(dsets$police$Citywide, o, w), o), paste(o, w))
+    if (!is.null(r)) as_row("Change per +5 °F, all year", o, w, r$log_rr, r$se)
+  }))),
+  lapply(c("all_gunfire", "victim_shootings"), function(o) dplyr::bind_rows(lapply(windows, function(w) {
+    r <- safe(fit_per5(apply_window(dsets$gun$Citywide, o, w), o), paste(o, w))
+    if (!is.null(r)) as_row("Change per +5 °F, all year", o, w, r$log_rr, r$se)
+  }))))
+stopifnot(nrow(per5) > 0)
+```
+
+## 4. Night vs daytime
+
+```{r night-day}
+nd_rows <- list()
+
+# All year, per +5 °F (06b timing): aggravated assault
+for (w in windows) {
+  n <- safe(fit_per5(apply_window(dsets$police$`Night (18-05)`,   "agg_assault", w), "agg_assault"), paste("night", w))
+  d <- safe(fit_per5(apply_window(dsets$police$`Daytime (06-17)`, "agg_assault", w), "agg_assault"), paste("day", w))
+  if (!is.null(n) && !is.null(d))
+    nd_rows[[length(nd_rows) + 1]] <- ratio_row("Night ÷ daytime, per +5 °F, all year", "agg_assault", w, n, d)
+}
+
+# Hot nights, May–September (06c, 06l): night ÷ daytime ratio
+hn_specs <- list(agg_assault = "police", disorder = "police", victim_shootings = "gun")
+for (o in names(hn_specs)) for (w in windows) {
+  src <- dsets[[hn_specs[[o]]]]
+  n <- safe(fit_hotnight(apply_window(src$`Night (18-05)`,   o, w), o), paste(o, "hot night, night", w))
+  d <- safe(fit_hotnight(apply_window(src$`Daytime (06-17)`, o, w), o), paste(o, "hot night, day", w))
+  if (!is.null(n) && !is.null(d))
+    nd_rows[[length(nd_rows) + 1]] <- ratio_row("Hot nights (May–Sep): night ÷ daytime", o, w, n, d)
+}
+night_day <- dplyr::bind_rows(nd_rows)
+stopifnot(nrow(night_day) > 0)
+```
+
+## 5. Extra aggravated assaults by poverty fifth (as in 09)
+
+Same tracts, tract × day data and model as `09` (daily max, all year,
+aggravated assault). About 3 models; expect a few minutes each.
+
+```{r poverty-data}
+lu <- readr::read_csv(f_lu20, col_types = readr::cols(GEOID = "c")) |> dplyr::select(GEOID, pop)
+z  <- readr::read_csv(f_z20,  col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, pct_poverty)
+lc <- readr::read_csv(f_lc19, col_types = readr::cols(GEOID = "c")) |> dplyr::select(GEOID)
+tc <- lu |> dplyr::inner_join(z, by = "GEOID") |> dplyr::inner_join(lc, by = "GEOID") |>
+  dplyr::mutate(pov_q = dplyr::ntile(pct_poverty, 5))
+cat("Tracts:", nrow(tc), "\n")
+
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, date, code, GEOID),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), code = as.integer(code)) |>
+  dplyr::filter(date >= study_start, date <= study_end, GEOID %in% tc$GEOID)
+agg <- inc |>
+  dplyr::group_by(INCIDENT_NUMBER) |>
+  dplyr::summarise(agg = any(code %in% 400:432), date = dplyr::first(date),
+                   GEOID = dplyr::first(GEOID), .groups = "drop") |>
+  dplyr::filter(agg) |>
+  dplyr::count(GEOID, date, name = "y")
+
+wx_ma <- wx |> dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |> dplyr::arrange(date) |>
+  dplyr::mutate(x = (tmax_f + dplyr::lag(tmax_f, 1) + dplyr::lag(tmax_f, 2) + dplyr::lag(tmax_f, 3)) / 4 / 5)
+
+td <- tidyr::expand_grid(GEOID = tc$GEOID, date = seq(study_start, study_end, by = "day")) |>
+  dplyr::left_join(agg, by = c("GEOID", "date")) |>
+  dplyr::mutate(y = ifelse(is.na(y), 0L, y)) |>
+  dplyr::filter(!date %in% excluded_days) |>
+  dplyr::left_join(dplyr::select(wx_ma, date, x, prcp_in), by = "date") |>
+  dplyr::left_join(dplyr::select(tc, GEOID, pov_q), by = "GEOID") |>
+  dplyr::filter(!is.na(pov_q)) |>
+  dplyr::mutate(stratum = paste(GEOID, format(date, "%Y"), format(date, "%m"), format(date, "%u"), sep = "-"),
+                holiday = as.integer(date %in% holidays))
+cat("Tract-days:", nrow(td), "\n")
+```
+
+```{r poverty-models}
+pov_rows <- list()
+for (w in windows) {
+  dd <- dplyr::filter(td, keep_fun[[w]](date))
+  n_days <- dplyr::n_distinct(dd$date)
+  base <- dd |> dplyr::group_by(pov_q) |> dplyr::summarise(incidents = sum(y), .groups = "drop") |>
+    dplyr::inner_join(dplyr::summarise(dplyr::group_by(tc, pov_q), pop = sum(pop), .groups = "drop"), by = "pov_q") |>
+    dplyr::arrange(pov_q) |>
+    dplyr::mutate(rate = incidents / n_days / pop * 1e4 * 100)
+  m <- safe(fixest::fepois(y ~ x:factor(pov_q) + prcp_in + holiday | stratum, dd,
+                           cluster = ~ date, notes = FALSE), paste("poverty", w))
+  if (is.null(m)) next
+  terms <- paste0("x:factor(pov_q)", 1:5)
+  b <- coef(m)[terms]; V <- vcov(m)[terms, terms]; r <- base$rate
+  d  <- r[5] * (exp(b[5]) - 1) - r[1] * (exp(b[1]) - 1)
+  g  <- c(-r[1] * exp(b[1]), 0, 0, 0, r[5] * exp(b[5]))
+  sd <- sqrt(as.numeric(t(g) %*% V %*% g))
+  pov_rows[[length(pov_rows) + 1]] <- data.frame(
+    window = w, days = n_days,
+    extra_Q1 = r[1] * (exp(b[1]) - 1), extra_Q5 = r[5] * (exp(b[5]) - 1),
+    diff_Q5_minus_Q1 = d, lo = d - 1.96 * sd, hi = d + 1.96 * sd, p = 2 * pnorm(-abs(d / sd)),
+    row.names = NULL)
+}
+poverty <- dplyr::bind_rows(pov_rows)
+stopifnot(nrow(poverty) > 0)
+```
+
+## 6. Check: the main models reproduce the existing results
+
+The "Main (all days)" rows should match the files the site uses. Small
+differences in the last decimal are rounding; anything larger means a
+model here differs from the original file and must be fixed before using
+the results.
+
+```{r reproduce}
+chk <- function(what, new, old) data.frame(result = what, this_file = round(new, 4), existing = round(old, 4))
+main <- function(tab, a, o) dplyr::filter(tab, analysis == a, outcome == labels[[o]], window == windows[1])$estimate
+rows <- list()
+try({
+  s <- readr::read_csv(f_old_sens, show_col_types = FALSE)
+  for (o in police_outcomes) rows[[length(rows) + 1]] <- chk(paste("Per +5 °F,", labels[[o]]),
+    main(per5, "Change per +5 °F, all year", o), s$rr[s$check == "Main (linear, lags 0–3)" & s$outcome == o])
+  for (o in police_outcomes) rows[[length(rows) + 1]] <- chk(paste("Per +5 °F excluding 2020,", labels[[o]]),
+    dplyr::filter(per5, outcome == labels[[o]], window == "Excluding 2020")$estimate,
+    s$rr[s$check == "Excluding 2020" & s$outcome == o])
+}, silent = TRUE)
+try({
+  t5 <- readr::read_csv(f_old_tim, show_col_types = FALSE)
+  ln <- t5$log_rr[t5$subset == "Night (18-05)" & t5$outcome == "agg_assault"]
+  ld <- t5$log_rr[t5$subset == "Daytime (06-17)" & t5$outcome == "agg_assault"]
+  rows[[length(rows) + 1]] <- chk("Night ÷ daytime per +5 °F, aggravated assault",
+    main(night_day, "Night ÷ daytime, per +5 °F, all year", "agg_assault"), exp(ln - ld))
+}, silent = TRUE)
+try({
+  sd0 <- readr::read_csv(f_old_sdn, show_col_types = FALSE) |> dplyr::filter(exposure == "hot_night")
+  for (o in c("agg_assault", "disorder")) {
+    ln <- sd0$log_rr[sd0$group == "Night (18-05)" & sd0$outcome == o]
+    ld <- sd0$log_rr[sd0$group == "Daytime (06-17)" & sd0$outcome == o]
+    rows[[length(rows) + 1]] <- chk(paste("Hot nights night ÷ daytime,", labels[[o]]),
+      main(night_day, "Hot nights (May–Sep): night ÷ daytime", o), exp(ln - ld))
+  }
+}, silent = TRUE)
+try({
+  g5 <- readr::read_csv(f_old_g5, show_col_types = FALSE)
+  for (o in c("all_gunfire", "victim_shootings")) rows[[length(rows) + 1]] <- chk(paste("Per +5 °F,", labels[[o]]),
+    main(per5, "Change per +5 °F, all year", o),
+    g5$rr[g5$check == "Main (linear, lags 0–3)" & g5$group == "Citywide" & g5$outcome == o])
+}, silent = TRUE)
+try({
+  gs <- readr::read_csv(f_old_gsn, show_col_types = FALSE)
+  rows[[length(rows) + 1]] <- chk("Hot nights night ÷ daytime, shooting victims",
+    main(night_day, "Hot nights (May–Sep): night ÷ daytime", "victim_shootings"),
+    gs$ratio[gs$exposure == "hot_night" & gs$outcome == "victim_shootings"])
+}, silent = TRUE)
+try({
+  pv <- readr::read_csv(f_old_pov, show_col_types = FALSE)
+  rows[[length(rows) + 1]] <- chk("Extra aggravated assaults, Q5 − Q1",
+    poverty$diff_Q5_minus_Q1[poverty$window == windows[1]],
+    pv$diff_Q5_minus_Q1[pv$exposure == "Daily max, all year" & pv$outcome == "Aggravated assault"])
+}, silent = TRUE)
+repro <- dplyr::bind_rows(rows)
+if (nrow(repro) > 0) {
+  repro$match <- ifelse(abs(repro$this_file - repro$existing) < 0.002, "yes", "CHECK")
+  knitr::kable(repro, caption = "Main models in this file vs the existing results")
+} else cat("No existing result files could be read for the check.\n")
+```
+
+## 7. Results
+
+```{r results}
+p_txt <- function(p) ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2)))
+cell <- function(est, lo, hi, p, pct = TRUE) if (pct)
+  sprintf("%+.1f%% (%+.1f to %+.1f), %s", 100 * (est - 1), 100 * (lo - 1), 100 * (hi - 1), p_txt(p)) else
+  sprintf("%.3f (%.3f to %.3f), %s", est, lo, hi, p_txt(p))
+
+per5 |>
+  dplyr::mutate(result = cell(estimate, lo, hi, p)) |>
+  dplyr::select(outcome, window, result) |>
+  tidyr::pivot_wider(names_from = window, values_from = result) |>
+  knitr::kable(caption = "Change per +5 °F, all year, lags 0–3 (95% CI)")
+
+night_day |>
+  dplyr::mutate(result = cell(estimate, lo, hi, p, pct = FALSE)) |>
+  dplyr::select(analysis, outcome, window, result) |>
+  tidyr::pivot_wider(names_from = window, values_from = result) |>
+  knitr::kable(caption = "Night ÷ daytime ratios (> 1 = larger effect at night; 95% CI)")
+
+poverty |>
+  dplyr::transmute(window, days,
+                   `extra, lowest-poverty fifth` = round(extra_Q1, 2),
+                   `extra, highest-poverty fifth` = round(extra_Q5, 2),
+                   `difference (95% CI)` = sprintf("%+.2f (%+.2f to %+.2f)", diff_Q5_minus_Q1, lo, hi),
+                   p = p_txt(p)) |>
+  knitr::kable(caption = "Extra aggravated assaults per 10,000 residents per 100 days 5 °F warmer")
+
+summary_tab <- dplyr::bind_rows(
+  per5, night_day,
+  dplyr::transmute(poverty, analysis = "Extra aggravated assaults, Q5 − Q1", outcome = "Aggravated assault",
+                   window, estimate = diff_Q5_minus_Q1, lo, hi, p))
+readr::write_csv(per5,        file.path(out_dir, "covid_per5F.csv"))
+readr::write_csv(night_day,   file.path(out_dir, "covid_night_vs_day.csv"))
+readr::write_csv(poverty,     file.path(out_dir, "covid_poverty_extra.csv"))
+readr::write_csv(summary_tab, file.path(out_dir, "covid_sensitivity_summary.csv"))
+```
+
+```{r plot, fig.height = 8}
+plot_df <- dplyr::bind_rows(per5, night_day) |>
+  dplyr::mutate(row = paste(analysis, outcome, sep = ": "),
+                window = factor(window, levels = rev(windows)))
+ggplot(plot_df, aes(estimate, row, colour = window)) +
+  geom_vline(xintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(xmin = lo, xmax = hi), position = position_dodge(width = 0.6), size = 0.3) +
+  scale_x_log10() +
+  scale_colour_manual(values = c("Main (all days)" = "black", "Excluding 2020" = "#2171b5",
+                                 "Excluding pandemic period" = "#cb181d"), breaks = windows) +
+  labs(x = "Ratio (log scale; 1 = no change)", y = NULL, colour = NULL) +
+  theme_minimal(base_size = 9) + theme(legend.position = "top")
+```
+
+## Reading the results
+
+For each row, compare the two left-out versions with the main result.
+The result is robust to the pandemic if the estimates stay similar in
+size and direction; leaving out about 15 months widens the intervals a
+little, so a p-value can rise without the estimate changing. Note here,
+in your own words, which results hold and any that change.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

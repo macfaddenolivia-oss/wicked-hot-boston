@@ -1,0 +1,19 @@
+outcome,part,total_incidents,an,an_lo,an_hi,af,af_lo,af_hi
+Aggravated assault,total,20390,1141,555,1676,5.6,2.7,8.2
+Aggravated assault,moderate,20390,900,486,1314,4.4,2.4,6.4
+Aggravated assault,extreme,20390,242,14,425,1.2,0.1,2.1
+Simple assault,total,40433,1826,1077,2589,4.5,2.7,6.4
+Simple assault,moderate,40433,1308,753,1835,3.2,1.9,4.5
+Simple assault,extreme,40433,518,246,786,1.3,0.6,1.9
+Robbery,total,10258,192,-218,589,1.9,-2.1,5.7
+Robbery,moderate,10258,67,-225,352,0.6,-2.2,3.4
+Robbery,extreme,10258,125,-15,253,1.2,-0.1,2.5
+Disorder,total,4084,104,-202,346,2.5,-4.9,8.5
+Disorder,moderate,4084,86,-131,264,2.1,-3.2,6.5
+Disorder,extreme,4084,17,-90,104,0.4,-2.2,2.5
+Vandalism,total,37885,1304,438,2153,3.4,1.2,5.7
+Vandalism,moderate,37885,1113,449,1698,2.9,1.2,4.5
+Vandalism,extreme,37885,191,-120,504,0.5,-0.3,1.3
+Threats,total,22905,738,118,1270,3.2,0.5,5.5
+Threats,moderate,22905,532,89,924,2.3,0.4,4
+Threats,extreme,22905,207,-10,404,0.9,-0,1.8

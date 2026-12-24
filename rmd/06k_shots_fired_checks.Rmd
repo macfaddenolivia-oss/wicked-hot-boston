@@ -1,0 +1,241 @@
+---
+title: "06k – Shots fired: checks before any analysis"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+Like `06a` for the police incident reports, this script only **looks at** the Shots Fired data (Analyze Boston; Boston Regional Intelligence Center) before any outcome is defined. Shots fired = shooting incidents where **no victim was struck**, reported by 911 calls, ShotSpotter or officers on scene.
+
+The data dictionary lists four columns: `Incident_Num`, `Incident_Date`, `District`, `Ballistics_Evidence`. This script checks:
+
+1.  Dates: format, range, whether a time of day is included, rows per year and month.
+2.  Ballistics evidence: values and share by year (confirmed vs not).
+3.  Duplicates.
+4.  **Overlap with the police incident reports** (`incidents_std.csv.gz` from `06a`): how many shots-fired incident numbers appear there, on which date, at what hour, and whether those incidents carry the `shooting` flag used for the "Shootings" outcome. This tells us whether shots fired would add new events or repeat the ones already analysed, and whether we can take the time of day from the matching police report.
+5.  Jumps over time that could reflect ShotSpotter or recording changes, and the days already excluded for the crime data (Feb 5 and Mar 8–13, 2024).
+
+Inputs are read only. Output: a standardised file in `data/clean/shots_fired/`. No crime is mapped or summarised by place.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 10, fig.height = 5)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+f_sf    <- "data/raw/shots_fired/shots-fired-data.csv"   # the data dictionary sits beside it
+cat("Files in data/raw/shots_fired:", list.files("data/raw/shots_fired"), "\n")
+f_inc   <- "data/clean/crime/incidents_std.csv.gz"   # from 06a
+out_dir <- "data/clean/shots_fired"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_sf), file.exists(f_inc), !grepl("data/raw", out_dir, fixed = TRUE))
+
+study_start   <- as.Date("2015-06-15")
+study_end     <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"), seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+```
+
+## 1. Read and look at the raw values
+
+```{r read}
+sf <- readr::read_csv(f_sf, col_types = readr::cols(.default = "c"))
+cat("Rows:", nrow(sf), "| columns as in the file:", paste(names(sf), collapse = ", "), "\n")
+
+# Match columns by name, ignoring case, spaces, underscores and a byte-order mark
+key <- function(x) tolower(gsub("[^A-Za-z]", "", x))
+want <- c(Incident_Num = "incidentnum", Incident_Date = "incidentdate",
+          District = "district", Ballistics_Evidence = "ballisticsevidence")
+idx <- match(want, key(names(sf)))
+if (any(is.na(idx))) stop("Could not find columns: ", paste(names(want)[is.na(idx)], collapse = ", "),
+                          ". Columns in the file: ", paste(names(sf), collapse = ", "))
+names(sf)[idx] <- names(want)
+knitr::kable(head(sf, 8), caption = "First rows (raw)")
+
+cat("Example Incident_Date values:\n"); print(head(unique(sf$Incident_Date), 10))
+cat("Ballistics_Evidence values:\n");   print(table(sf$Ballistics_Evidence, useNA = "ifany"))
+cat("Missing District:", sum(is.na(sf$District) | sf$District == ""), "\n")
+```
+
+## 2. Dates and times
+
+```{r dates}
+raw_dt <- trimws(sf$Incident_Date)
+# Times look like "2015-01-01 04:17:00+00": the "+00" means UTC. Convert to Boston time,
+# otherwise late-evening incidents land on the next day and night/day is shifted by 4-5 hours.
+utc_flag <- grepl("\\+00(:?00)?$", raw_dt)
+cat("Values ending in +00 (UTC):", sum(utc_flag), "of", length(raw_dt), "\n")
+dt_utc <- suppressWarnings(lubridate::parse_date_time(
+  sub("\\+00(:?00)?$", "", raw_dt), orders = c("Ymd HMS", "Ymd HM", "Ymd"), tz = "UTC"))
+dt <- lubridate::with_tz(dt_utc, "America/New_York")
+cat("Example: raw", raw_dt[1], "-> Boston time", format(dt[1], "%Y-%m-%d %H:%M %Z"), "\n")
+sf$date <- as.Date(dt, tz = "America/New_York")
+has_time <- grepl("\\d{1,2}:\\d{2}", raw_dt)
+sf$hour  <- ifelse(has_time, as.integer(format(dt, "%H")), NA_integer_)
+
+cat("Unparsed dates:", sum(is.na(sf$date)), "\n")
+if (any(is.na(sf$date))) print(head(raw_dt[is.na(sf$date)], 10))
+cat("Rows with a time of day:", sum(has_time), "of", nrow(sf), "\n")
+cat("Of those, exactly 00:00:", sum(has_time & sf$hour == 0 & grepl("0?0:00(:00)?", raw_dt)), "\n")
+cat("Date range:", format(min(sf$date, na.rm = TRUE)), "to", format(max(sf$date, na.rm = TRUE)), "\n")
+```
+
+## 3. Duplicates and ballistics evidence
+
+```{r dups}
+cat("Duplicate rows:", sum(duplicated(sf)), "| duplicate incident numbers:",
+    sum(duplicated(sf$Incident_Num)), "\n")
+if (any(duplicated(sf$Incident_Num))) {
+  sf |> dplyr::filter(Incident_Num %in% Incident_Num[duplicated(Incident_Num)]) |>
+    dplyr::arrange(Incident_Num) |> head(10) |> knitr::kable(caption = "Examples of repeated incident numbers")
+}
+
+sf |>
+  dplyr::filter(!is.na(date)) |>
+  dplyr::count(year = as.integer(format(date, "%Y")), Ballistics_Evidence) |>
+  tidyr::pivot_wider(names_from = Ballistics_Evidence, values_from = n, values_fill = 0) |>
+  knitr::kable(caption = "Shots-fired incidents by year and ballistics evidence")
+```
+
+## 4. Counts over time
+
+```{r monthly, fig.height = 4}
+m <- sf |>
+  dplyr::filter(!is.na(date)) |>
+  dplyr::distinct(Incident_Num, .keep_all = TRUE) |>
+  dplyr::count(month = as.Date(format(date, "%Y-%m-01")), Ballistics_Evidence)
+ggplot(m, aes(month, n, colour = Ballistics_Evidence)) + geom_line() +
+  labs(x = NULL, y = "Incidents per month", colour = "Ballistics evidence") +
+  theme_minimal() + theme(legend.position = "bottom")
+```
+
+```{r seasonal}
+sf |>
+  dplyr::filter(!is.na(date), date >= study_start, date <= study_end) |>
+  dplyr::distinct(Incident_Num, .keep_all = TRUE) |>
+  dplyr::count(month = as.integer(format(date, "%m"))) |>
+  dplyr::mutate(share_pct = round(100 * n / sum(n), 1)) |>
+  knitr::kable(caption = "Study period: incidents by calendar month")
+```
+
+### Daily counts in the study period
+
+```{r daily}
+d <- sf |>
+  dplyr::filter(!is.na(date), date >= study_start, date <= study_end) |>
+  dplyr::distinct(Incident_Num, .keep_all = TRUE) |>
+  dplyr::count(date)
+all_days <- data.frame(date = seq(study_start, study_end, by = "day"))
+d <- dplyr::left_join(all_days, d, by = "date") |> dplyr::mutate(n = dplyr::coalesce(n, 0L))
+cat("Study-period incidents:", sum(d$n), "| mean per day:", round(mean(d$n), 2),
+    "| days with none:", sum(d$n == 0), "of", nrow(d), "\n")
+cat("Mean per day, May–September:", round(mean(d$n[as.integer(format(d$date, "%m")) %in% 5:9]), 2), "\n")
+print(table(pmin(d$n, 6)))
+cat("On the days excluded for the crime data:\n")
+knitr::kable(dplyr::filter(d, date %in% excluded_days))
+```
+
+## 5. Overlap with the police incident reports
+
+```{r overlap}
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, OCCURRED_ON_DATE, date, hour, shooting, code, desc),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), hour = as.integer(hour), shooting = shooting == "TRUE",
+                time_known = substr(OCCURRED_ON_DATE, 12, 19) != "00:00:00")
+
+# One row per police incident: any shooting flag, first date/hour
+inc1 <- inc |>
+  dplyr::group_by(INCIDENT_NUMBER) |>
+  dplyr::summarise(inc_date = min(date), inc_hour = dplyr::first(hour),
+                   inc_time_known = dplyr::first(time_known),
+                   inc_shooting = any(shooting, na.rm = TRUE),
+                   inc_codes = paste(sort(unique(desc)), collapse = " | "), .groups = "drop")
+
+# Shots-fired numbers look like "I152000093-00"; police reports may omit the "-00" suffix.
+# Match on the number without the suffix (the original number is kept).
+sfu <- sf |> dplyr::distinct(Incident_Num, .keep_all = TRUE) |>
+  dplyr::mutate(Incident_Num = trimws(Incident_Num),
+                match_id = sub("-\\d+$", "", Incident_Num))
+inc1 <- inc1 |> dplyr::mutate(match_id = sub("-\\d+$", "", trimws(INCIDENT_NUMBER)))
+cat("Police numbers with a '-NN' suffix:", sum(grepl("-\\d+$", inc1$INCIDENT_NUMBER)),
+    "| repeated after removing it:", sum(duplicated(inc1$match_id)), "\n")
+inc1 <- inc1 |> dplyr::distinct(match_id, .keep_all = TRUE)
+ov <- dplyr::left_join(sfu, inc1, by = "match_id")
+
+in_study <- !is.na(ov$date) & ov$date >= study_start & ov$date <= study_end
+data.frame(
+  check = c("Shots-fired incidents in study period",
+            "… found in police incident reports",
+            "… of those, same date",
+            "… of those, carrying the shooting flag (already counted as 'Shootings')",
+            "… of those, with a known time of day"),
+  n = c(sum(in_study),
+        sum(in_study & !is.na(ov$inc_date)),
+        sum(in_study & !is.na(ov$inc_date) & ov$inc_date == ov$date),
+        sum(in_study & ov$inc_shooting %in% TRUE),
+        sum(in_study & ov$inc_time_known %in% TRUE))) |>
+  dplyr::mutate(pct = round(100 * n / n[1], 1)) |>
+  knitr::kable(caption = "Overlap with police incident reports")
+
+# Time-zone check: after converting to Boston time, hours should mostly agree with the police reports
+tz_chk <- ov |> dplyr::filter(in_study, inc_time_known %in% TRUE, !is.na(hour))
+cat("Matched incidents with both times:", nrow(tz_chk),
+    "| same hour:", round(100 * mean(tz_chk$hour == tz_chk$inc_hour), 1), "%",
+    "| same date:", round(100 * mean(tz_chk$date == tz_chk$inc_date), 1), "%\n")
+cat("Example incident number formats — shots fired:", head(sfu$Incident_Num, 3),
+    "| police reports:", head(inc1$INCIDENT_NUMBER, 3), "\n")
+```
+
+Most common offence descriptions on the matching police reports:
+
+```{r overlap-desc}
+ov |> dplyr::filter(in_study, !is.na(inc_codes)) |>
+  dplyr::count(inc_codes, sort = TRUE) |> head(15) |>
+  knitr::kable(caption = "Offence descriptions of matched police incidents")
+```
+
+How many police "Shootings" (victim shootings flag) also appear as shots fired? The two should be largely separate if shots fired = no victim struck.
+
+```{r overlap-rev}
+sh <- inc1 |> dplyr::filter(inc_shooting, inc_date >= study_start, inc_date <= study_end)
+cat("Police incidents with the shooting flag in the study period:", nrow(sh),
+    "| also in shots fired:", sum(sh$match_id %in% sfu$match_id), "\n")
+```
+
+### Time of day (from matched police reports)
+
+```{r hours, fig.height = 4}
+hh <- ov |> dplyr::filter(in_study, inc_time_known %in% TRUE)
+ggplot(hh, aes(inc_hour)) + geom_bar(fill = "#08519c") +
+  labs(x = "Hour (from the matching police report)", y = "Shots-fired incidents") + theme_minimal()
+cat("Share at night (18:00–05:59):", round(100 * mean(hh$inc_hour >= 18 | hh$inc_hour < 6), 1), "%\n")
+```
+
+## 6. Save the standardised file
+
+```{r save}
+std <- ov |>
+  dplyr::transmute(Incident_Num, date, hour_shots_file = hour,
+                   ballistics = Ballistics_Evidence,
+                   in_police_reports = !is.na(inc_date),
+                   police_shooting_flag = inc_shooting %in% TRUE,
+                   police_hour = ifelse(inc_time_known %in% TRUE, inc_hour, NA_integer_))
+readr::write_csv(std, file.path(out_dir, "shots_fired_std.csv"))
+cat("Wrote", nrow(std), "rows to", file.path(out_dir, "shots_fired_std.csv"), "\n")
+```
+
+## Next
+
+After reading this report we decide: confirmed incidents only or all; whether shots fired is a separate outcome or combined with shootings; whether there are enough incidents per day for the summer extreme-heat models; and how to get the time of day for the night vs day test.
+
+```{r session}
+sessionInfo()
+```

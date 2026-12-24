@@ -1,0 +1,17 @@
+check,outcome,rr,lo,hi,p
+"Main (linear, lags 0–3)",Aggravated assault,1.043701,1.031075,1.056482,5.7e-12
+"Main (linear, lags 0–3)",Simple assault,1.032122,1.02305,1.041274,2.2e-12
+"Main (linear, lags 0–3)",Robbery,1.024886,1.00765,1.042416,0.0045
+"Main (linear, lags 0–3)",Disorder,1.039778,1.013395,1.066848,0.0029
+"Main (linear, lags 0–3)",Vandalism,1.021056,1.010982,1.031229,3.8e-5
+"Main (linear, lags 0–3)",Threats,1.027952,1.016237,1.039802,2.4e-6
+Warm season only (May–Sep),Aggravated assault,1.014476,0.995558,1.033754,0.13
+Warm season only (May–Sep),Simple assault,1.016753,1.00358,1.030098,0.013
+Warm season only (May–Sep),Robbery,1.016137,0.989207,1.0438,0.24
+Warm season only (May–Sep),Disorder,0.999153,0.960187,1.039699,0.97
+Warm season only (May–Sep),Vandalism,1.008498,0.993476,1.023746,0.27
+Warm season only (May–Sep),Threats,1.012999,0.994836,1.031494,0.16
+"Main (linear, lags 0–3)",Shooting victims,1.053085,1.018374,1.088978,0.0025
+Warm season only (May–Sep),Shooting victims,0.996972,0.951139,1.045013,0.9
+"Main (linear, lags 0–3)",All gunfire,1.056801,1.038477,1.075448,6e-10
+Warm season only (May–Sep),All gunfire,1.023704,0.997695,1.050393,0.074

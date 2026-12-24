@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wicked Hot | Charts by incident type</title>
+<meta name="description" content="Charts for each type of incident: how daily temperature is associated with violence and disorder reported to police in Boston, June 2015 to December 2025.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/heat-and-violence.html">
+<meta property="og:site_name" content="Wicked Hot">
+<meta property="og:title" content="Wicked Hot | Charts by incident type">
+<meta property="og:description" content="Charts for each type of incident: how daily temperature is associated with violence and disorder reported to police in Boston, June 2015 to December 2025.">
+<meta property="og:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Wicked Hot | Charts by incident type">
+<meta name="twitter:description" content="Charts for each type of incident: how daily temperature is associated with violence and disorder reported to police in Boston, June 2015 to December 2025.">
+<meta name="twitter:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta name="twitter:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/night/moon.webp" as="image" type="image/webp">
+<link rel="preload" href="assets/night/sun.webp" as="image" type="image/webp">
+<link rel="stylesheet" href="css/style.css?v=2026-12-24c">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="index.html" aria-label="Wicked Hot: How heat shapes safety in Boston, home"><img class="sky on-light" src="assets/logo/skyline.svg" alt="" width="260" height="96"><img class="sky on-dark" src="assets/logo/skyline-dark.svg" alt="" width="260" height="96"><span class="wm" aria-hidden="true">W<span class="i">ı<img class="flame on-light" src="assets/logo/flame.svg" alt=""><img class="flame on-dark" src="assets/logo/flame-dark.svg" alt=""></span>cked Hot</span><span class="tagline">How heat shapes safety in Boston</span></a>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav"><svg class="burger" viewBox="0 0 18 14" aria-hidden="true" focusable="false"><path d="M1 1h16M1 7h16M1 13h16"/></svg>Menu</button>
+    <nav aria-label="Pages" id="site-nav">
+      <a href="story.html">Story</a>
+      <a href="main-findings.html">Main findings</a>
+      <a href="policymakers.html">For policymakers</a>
+      <div class="nav-drop has-current">
+        <a class="nav-drop-link" href="explore.html" aria-current="true">Explore</a><button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-explore" aria-label="Explore menu"><svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div class="nav-menu" id="nav-explore">
+          <a href="heat-and-violence.html" aria-current="page">Charts by incident type</a>
+          <a href="map.html">Map</a>
+        </div>
+      </div>
+      <a href="methods.html">Methods and data</a>
+      <a href="report.html">Full report</a>
+      <a href="how-this-was-made.html">How this was made</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="article">
+  <h1>Charts by incident type</h1>
+  <p class="lead">For the headline results, see <a href="main-findings.html">Main findings</a>. Pick an incident type and time of day to explore them.</p>
+  <aside class="use" aria-label="Responsible use">
+    <p><strong>Responsible use.</strong> This site shows citywide associations between heat and police-reported incidents. It must not be
+      used to target neighborhoods or people for policing or enforcement. <a href="methods.html#responsible-use">Read the full statement</a>.</p>
+  </aside>
+  <p id="load-error" class="load-error" role="alert" hidden>The results could not be loaded.</p>
+
+  <div class="switch" role="group" aria-label="What the charts show">
+    <!-- Incident type: one radio group of pill buttons in three labelled groups, built by js/results.js (startSwitch) -->
+    <div class="type-wrap">
+      <span class="type-label" id="type-label">Type of incident</span>
+      <div id="type" class="type-pills" role="radiogroup" aria-labelledby="type-label"></div>
+    </div>
+    <div id="view" class="seg" role="group" aria-label="Time of day">
+      <button type="button" data-view="all" aria-pressed="true">All day</button>
+      <button type="button" data-view="night" aria-pressed="false">Night</button>
+    </div>
+    <p id="switch-status" class="sr" role="status"></p>
+  </div>
+  <p class="note">The type and time of day apply to every chart on this page. Charts that compare all types highlight the one you choose. The
+    page address keeps your choice, so you can share it.</p>
+
+  <section aria-labelledby="h-per5">
+    <h2 id="h-per5">Reported incidents rise as days get warmer.</h2>
+    <p>Across the whole year, every type of incident rises on warmer days.</p>
+    <div id="hero5" class="hero5" aria-live="polite"></div>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>Each estimate is the change in incidents for a day that is 5 °F warmer, added up over that day and the next three.
+        Within May–September alone the estimates are smaller, and <span data-n="effects|Warm season only (May–Sep)|Aggravated assault;Simple assault;Robbery;All gunfire;Shooting victims|noChange"></span> of their intervals include no change.</p>
+    </details>
+    <figure id="fig-per5"></figure>
+  </section>
+
+  <section aria-labelledby="h-curve">
+    <h2 id="h-curve">The pattern across the full range of temperatures</h2>
+    <p>Each daily high compared with a 61 °F day, Boston’s median daily high.</p>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>The shaded band is the 95% confidence interval. It widens at both ends, where there are few days to learn from. Days of
+        90 °F or more are shaded in yellow: these are the “hot days” in this analysis.</p>
+    </details>
+    <figure id="fig-curve"></figure>
+  </section>
+
+  <section aria-labelledby="h-lags">
+    <h2 id="h-lags">Which day does the change happen?</h2>
+    <p>For aggravated assault (the headline type), the only clear change is on the same day.</p>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>These estimates take a very warm day (hotter than 95% of days) and show the change on that day and on each of the next three,
+        compared with a 61 °F day. All four panels use the same scale.</p>
+    </details>
+    <figure id="fig-lags"></figure>
+  </section>
+
+  <section aria-labelledby="h-timing">
+    <h2 id="h-timing"><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>For assaults and robbery, the rise is larger at night.</h2>
+    <p>For disorder, vandalism, threats and both gunfire measures, there is no clear difference between night and daytime.</p>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>Night runs from 6 p.m. to 6 a.m., and daytime from 6 a.m. to 6 p.m.</p>
+      <p>The ratio tests compare the two groups directly, by dividing one relative risk by the other (not one percentage by the other).
+        A ratio above 1 means a larger effect in the first group named, and an interval that includes 1 means no clear difference.</p>
+    </details>
+    <figure id="fig-timing"></figure>
+  </section>
+
+  <section aria-labelledby="h-daynight">
+    <h2 id="h-daynight"><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>In extreme summer heat, some effects are larger at night.</h2>
+    <p>On hot nights, aggravated assaults, disorder and shooting victims shift toward the night. For aggravated assault and shooting victims, night-time incidents rose; for disorder, the shift came mainly from fewer daytime reports. In heat waves, none of the differences between night and daytime is clear.</p>
+    <figure id="sunmoon" class="sunmoon" aria-live="polite"></figure>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>Hot nights have a low of 70 °F or more; heat waves are 2 or more days of 90 °F in a row, both in May–September. Each estimate
+        compares those days with other May–September days. The ratio test for each row compares night with daytime. The charts below
+        show every type of incident.</p>
+    </details>
+    <div class="pair">
+      <figure id="fig-dn-hot_night"></figure>
+      <figure id="fig-dn-heatwave"></figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-extremes">
+    <h2 id="h-extremes"><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>Total change on very hot days and nights</h2>
+    <p>Robbery is higher on very hot days and nights. Totals for the other types show no clear change.</p>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>These results compare very hot days or nights with other days in May–September. There are few very hot days, so these
+        estimates are much less certain than the year-round ones.</p>
+    </details>
+    <figure id="fig-extremes"></figure>
+  </section>
+
+  <section aria-labelledby="h-attr">
+    <h2 id="h-attr">How many incidents are attributable to warm days?</h2>
+    <p>For aggravated assault (the headline type), <span data-n="attributable|Aggravated assault|total|count"></span> are attributable to days above 61 °F.</p>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>This is an estimate of how many fewer incidents there would have been if every day above 61 °F had the rate of a
+        61 °F day. It assumes the association reflects an effect of temperature.</p>
+    </details>
+    <figure id="fig-attr"></figure>
+  </section>
+
+  <section aria-labelledby="h-pov">
+    <h2 id="h-pov">Results by neighborhood poverty level</h2>
+    <p class="lede">Poverty fifths <button type="button" class="info-btn" data-info="fifths" aria-label="What are poverty fifths?" aria-haspopup="dialog">?</button> are five equal groups of the 190 analyzed census tracts
+      <button type="button" class="info-btn" data-info="tract" aria-label="What is a census tract?" aria-haspopup="dialog">?</button>, from lowest to highest share of residents below the poverty line.</p>
+    <p>The percentage rise did not differ clearly by poverty.</p>
+    <details class="more">
+      <summary>Read more</summary>
+      <p>Each point is the percentage change with heat within that group. It does not show how many incidents happen there. The
+        intervals overlap widely.</p>
+    </details>
+    <figure id="fig-pov"></figure>
+  </section>
+
+  <section aria-labelledby="h-extra">
+    <h2 id="h-extra">Who bears the extra incidents?</h2>
+    <!-- Numbers in [data-n] come from extra_by_poverty_fifth.csv and extra_q5_minus_q1.csv. -->
+    <p>The percentage rise did not differ clearly by poverty. Because higher-poverty tracts start from higher rates, a warm day adds
+      more aggravated assaults there. For aggravated assault, 100 days that are 5 °F warmer add about
+      <span data-n="extra|Aggravated assault|5|extra"></span> incidents per 10,000 residents in the highest-poverty fifth of tracts, compared with
+      <span data-n="extra|Aggravated assault|1|extra"></span> in the lowest-poverty fifth (difference <span data-n="extraDiff|Aggravated assault|diff"></span>,
+      95% CI <span data-n="extraDiff|Aggravated assault|lo"></span> to <span data-n="extraDiff|Aggravated assault|hi"></span>).</p>
+    <p class="note">Extra incidents = baseline rate × the percentage increase. Population from the 2020 census.</p>
+    <figure id="fig-extra"></figure>
+  </section>
+
+  <section aria-labelledby="h-read">
+    <h2 id="h-read">Reading these results</h2>
+    <ul>
+      <li><strong>These are associations.</strong> The comparison accounts for season, weekday, long-term trends,
+        rain and public holidays, but it cannot prove that heat causes incidents.
+        <a href="methods.html">How the analysis was done</a>.</li>
+      <li><strong>Police reports are not a full count of events.</strong> They also reflect what people report and
+        how police record and patrol.</li>
+      <li><strong>Lines show 95% confidence intervals.</strong> If a line crosses zero, the data are compatible with no change.
+        With this many results, some will look clear by chance alone.</li>
+      <li><strong>Percentages are relative.</strong> A large percentage change in a rare type of incident can be a
+        small number of incidents.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-src">
+    <h2 id="h-src">Sources</h2>
+    <p>Incidents: Boston Police crime incident reports and Shots Fired, Analyze Boston. Temperature: NOAA GHCN-Daily, Boston Logan.
+      Poverty: American Community Survey 2020–2024 5-year estimates, US Census Bureau.</p>
+  </section>
+
+  <p class="page-cite"><span class="pc-label">How to cite this page:</span> Macfadden O. Charts by incident type. In: Wicked Hot: How Heat Shapes Safety in Boston. Northeastern University; 2026. https://macfaddenolivia-oss.github.io/wicked-hot-boston/heat-and-violence.html</p>
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://oliviamacfadden.com/">Olivia Macfadden</a>, Northeastern University</p>
+  <p class="use-line">This site must not be used to target neighborhoods or people for policing or enforcement.
+    <a href="methods.html#responsible-use">Responsible use</a></p>
+  <p class="faq-line"><a href="faq.html">Questions and answers</a></p>
+  <p class="contact-line">Questions or feedback: <span class="em" data-em="macfadden.o|northeastern|edu"><noscript>macfadden.o [at] northeastern [dot] edu</noscript></span></p>
+  <p class="license-line">Text, charts and data downloads © 2026 Olivia Macfadden, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr"> (opens in a new tab)</span></a></p>
+</footer>
+
+<noscript><p class="noscript">The charts on this page need JavaScript.</p></noscript>
+<script defer src="assets/d3/d3.min.js"
+  integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i"></script>
+<script defer src="js/data.js?v=2026-12-24c"></script>
+<script defer src="js/info.js?v=2026-12-24c"></script>
+<script defer src="js/results.js?v=2026-12-24c"></script>
+<script defer src="js/visual.js?v=2026-12-24c"></script>
+<script defer src="js/night.js?v=2026-12-24c"></script>
+<script defer src="js/nav.js?v=2026-12-24c"></script>
+<script defer src="js/tour.js?v=2026-12-24c"></script>
+</body>
+</html>

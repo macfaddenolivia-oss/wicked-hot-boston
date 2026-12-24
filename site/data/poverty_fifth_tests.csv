@@ -1,0 +1,7 @@
+outcome,heterogeneity_p,trend_ratio,trend_lo,trend_hi,trend_p,sup_t
+Aggravated assault,0.17,1.009,0.998,1.019,0.11,2.56
+Simple assault,0.18,0.998,0.992,1.005,0.64,2.56
+Robbery,0.053,0.999,0.985,1.012,0.83,2.57
+Disorder,0.23,0.986,0.967,1.005,0.16,2.57
+Vandalism,0.46,0.994,0.987,1.001,0.11,2.57
+Threats,0.45,1.007,0.998,1.016,0.13,2.58

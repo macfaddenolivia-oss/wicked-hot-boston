@@ -1,0 +1,347 @@
+---
+title: "02 – BARI 911 ecometrics: structure and coverage checks"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## What this script does
+
+**Input (read-only):** BARI's monthly census-tract 911 ecometrics (Harvard Dataverse, <doi:10.7910/DVN/XTEJRE>) in `data/raw/911/`:
+
+- `911 Ecometrics CT Longitudinal, Monthly.csv` – 2010–2022, 2010 tracts, **wide** format. This is the source for 2010–2022.
+- `911 Ecometrics CT Longitudinal, Monthly, long.csv` – same period, long format. Used only as a cross-check: \~17 tract IDs in it were saved in scientific notation ("2.5025e+10") and are unrecoverable.
+- `911 Ecometrics CT Longitudinal, Monthly (2023-2025) long` – 2023–2025, 2020 tracts
+
+**Contents (from the documentation):** rates per 1,000 residents (ACS 5-year population); tracts with \< 500 residents excluded. The public files contain 8 crime/disorder ecometrics only. The medical ecometrics (MajorMed, YouthHealth; Nov 2010 – Jun 2014) are not in the public release.
+
+**It does:**
+
+1.  Read both files with explicit column types (tract IDs kept as text).
+2.  Put them in one common layout (`GEOID`, `vintage`, `ecometric`, `year`, `month`, `date`, `value`). **No values are changed, filled or dropped.**
+3.  Report which ecometrics exist, date coverage, duplicates, missing and negative values, and value distributions.
+4.  Check for gaps in the tract × month × ecometric grid.
+5.  Compare the tracts against the heat tract files from `01_heat_rasters.Rmd`.
+6.  Plot citywide trends and seasonal patterns as a first look.
+7.  Save the two standardised files to `data/clean/911/`.
+
+**Not done yet:** any summer-excess analysis. That waits until we've read the documentation to confirm what each ecometric measures and its denominator.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Packages
+
+```{r packages}
+pkgs <- c("readr", "dplyr", "tidyr", "ggplot2")
+missing <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(missing) > 0) {
+  stop("Please install first: install.packages(c(",
+       paste0('"', missing, '"', collapse = ", "), "))")
+}
+invisible(lapply(pkgs, library, character.only = TRUE))
+```
+
+## 1. Paths and reading
+
+```{r paths}
+raw_911  <- "data/raw/911"
+heat_dir <- "data/clean/heat"
+out_dir  <- "data/clean/911"
+
+stopifnot(!grepl("data/raw", out_dir, fixed = TRUE))
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# 2010-2022: the WIDE file is the source. In the long file, ~17 tract IDs were
+# saved in scientific notation ("2.5025e+10") and cannot be recovered.
+f_2010_wide <- file.path(raw_911, "911 Ecometrics CT Longitudinal, Monthly.csv")
+f_2010_long <- file.path(raw_911, "911 Ecometrics CT Longitudinal, Monthly, long.csv")  # cross-check only
+f_2020      <- file.path(raw_911, "911 Ecometrics CT Longitudinal, Monthly (2023-2025) long")
+stopifnot(file.exists(f_2010_wide), file.exists(f_2010_long), file.exists(f_2020))
+```
+
+Read everything as text first, so nothing is silently converted, then turn `year`, `month` and `value` into numbers and report any that fail.
+
+```{r read}
+read_raw <- function(path) {
+  readr::read_csv(path, col_types = readr::cols(.default = readr::col_character()),
+                  na = c("", "NA"))
+}
+
+# Wide 2010-2022: one row per tract, columns named <ecometric>_<year>_<month>
+wide10 <- read_raw(f_2010_wide)
+c(rows = nrow(wide10), cols = ncol(wide10))
+stopifnot("CT_ID_10" %in% names(wide10))
+
+# Any column names that do not follow <ecometric>_<year>_<month>?
+value_cols <- setdiff(names(wide10), "CT_ID_10")
+setdiff(value_cols, grep("^[A-Za-z]+_\\d{4}_\\d{1,2}$", value_cols, value = TRUE))
+
+# Reshape to long (values copied as-is)
+raw10 <- wide10 |>
+  tidyr::pivot_longer(-CT_ID_10, names_to = "col", values_to = "value") |>
+  tidyr::extract(col, into = c("ecometric", "year", "month"),
+                 regex = "^([A-Za-z]+)_(\\d{4})_(\\d{1,2})$")
+
+raw20 <- read_raw(f_2020)
+
+names(raw10)
+names(raw20)
+c(rows_2010_2022 = nrow(raw10), rows_2023_2025 = nrow(raw20))
+```
+
+### Cross-check: wide vs. long file (2010–2022)
+
+For every row of the long file whose tract ID is intact, the value should be identical to the reshaped wide file.
+
+```{r cross-check}
+long10 <- read_raw(f_2010_long) |>
+  dplyr::mutate(year = as.integer(year), month = as.integer(month))
+
+cat("Long-file rows with damaged IDs (scientific notation):",
+    sum(grepl("e\\+", long10$CT_ID_10)), "\n")
+
+chk <- long10 |>
+  dplyr::filter(!grepl("e\\+", CT_ID_10)) |>
+  dplyr::inner_join(
+    raw10 |> dplyr::mutate(year = as.integer(year), month = as.integer(month)),
+    by = c("CT_ID_10", "ecometric", "year", "month"),
+    suffix = c("_long", "_wide")
+  )
+c(rows_compared = nrow(chk),
+  identical     = sum(chk$value_long == chk$value_wide, na.rm = TRUE),
+  numeric_diff_gt_1e9 = sum(abs(as.numeric(chk$value_long) -
+                                as.numeric(chk$value_wide)) > 1e-9, na.rm = TRUE))
+
+# Which tracts are in the wide file but only under damaged IDs in the long file?
+recovered <- setdiff(unique(raw10$CT_ID_10), unique(long10$CT_ID_10))
+cat("Tracts recovered from the wide file:", length(recovered), "\n")
+recovered
+```
+
+## 2. Common layout
+
+```{r standardise}
+standardise <- function(d, id_col, vintage) {
+  out <- d |>
+    dplyr::transmute(
+      GEOID     = .data[[id_col]],
+      vintage   = vintage,
+      ecometric = ecometric,
+      year_raw  = year,
+      month_raw = month,
+      value_raw = value,
+      year      = suppressWarnings(as.integer(year)),
+      month     = suppressWarnings(as.integer(month)),
+      value     = suppressWarnings(as.numeric(value))
+    )
+  # Report anything that did not convert cleanly (nothing is dropped)
+  bad <- out |>
+    dplyr::summarise(
+      year_not_numeric  = sum(is.na(year)  & !is.na(year_raw)),
+      month_not_numeric = sum(is.na(month) & !is.na(month_raw)),
+      value_not_numeric = sum(is.na(value) & !is.na(value_raw)),
+      value_missing     = sum(is.na(value_raw))
+    )
+  print(bad)
+  out |>
+    dplyr::mutate(date = as.Date(sprintf("%04d-%02d-01", year, month))) |>
+    dplyr::select(GEOID, vintage, ecometric, year, month, date, value)
+}
+
+e10 <- standardise(raw10, "CT_ID_10", "2010")
+e20 <- standardise(raw20, "CT_ID_20", "2020")
+```
+
+Tract ID format check (should be 11 digits, starting 25025 = Suffolk County):
+
+```{r id-check}
+dplyr::bind_rows(e10, e20) |>
+  dplyr::group_by(vintage) |>
+  dplyr::summarise(
+    n_tracts      = dplyr::n_distinct(GEOID),
+    id_lengths    = paste(sort(unique(nchar(GEOID))), collapse = ", "),
+    not_suffolk   = sum(!startsWith(GEOID, "25025"))
+  )
+```
+
+## 3. Ecometrics and date coverage
+
+```{r ecometrics}
+dplyr::bind_rows(e10, e20) |>
+  dplyr::group_by(vintage, ecometric) |>
+  dplyr::summarise(
+    rows       = dplyr::n(),
+    first      = min(date, na.rm = TRUE),
+    last       = max(date, na.rm = TRUE),
+    n_months   = dplyr::n_distinct(date),
+    n_tracts   = dplyr::n_distinct(GEOID),
+    .groups = "drop"
+  ) |>
+  knitr::kable()
+```
+
+Months present per year (spots gaps such as a missing month or a partial first/last year):
+
+```{r months-per-year}
+dplyr::bind_rows(e10, e20) |>
+  dplyr::distinct(vintage, year, month) |>
+  dplyr::count(vintage, year, name = "months_present") |>
+  tidyr::pivot_wider(names_from = vintage, values_from = months_present) |>
+  knitr::kable()
+```
+
+## 4. Duplicates, missing and negative values
+
+```{r quality}
+quality <- function(d) {
+  d |>
+    dplyr::group_by(vintage, ecometric) |>
+    dplyr::summarise(
+      duplicates = sum(duplicated(paste(GEOID, year, month))),
+      n_missing  = sum(is.na(value)),
+      n_negative = sum(value < 0, na.rm = TRUE),
+      pct_zero   = round(100 * mean(value == 0, na.rm = TRUE), 1),
+      min        = min(value, na.rm = TRUE),
+      median     = median(value, na.rm = TRUE),
+      mean       = mean(value, na.rm = TRUE),
+      p99        = unname(quantile(value, 0.99, na.rm = TRUE)),
+      max        = max(value, na.rm = TRUE),
+      .groups = "drop"
+    )
+}
+knitr::kable(dplyr::bind_rows(quality(e10), quality(e20)), digits = 3)
+```
+
+## 5. Gaps in the tract × month × ecometric grid
+
+Each tract should have one value per month per ecometric. Missing rows are counted here; nothing is filled in.
+
+```{r grid}
+grid_check <- function(d) {
+  expected <- tidyr::expand_grid(
+    GEOID     = unique(d$GEOID),
+    ecometric = unique(d$ecometric),
+    date      = unique(d$date)
+  )
+  missing_rows <- dplyr::anti_join(expected, d, by = c("GEOID", "ecometric", "date"))
+  list(
+    expected = nrow(expected),
+    present  = nrow(dplyr::distinct(d, GEOID, ecometric, date)),
+    missing  = nrow(missing_rows),
+    tracts_with_gaps = missing_rows |> dplyr::count(GEOID, name = "missing_rows") |>
+      dplyr::arrange(dplyr::desc(missing_rows)) |> head(15)
+  )
+}
+grid_check(e10)
+grid_check(e20)
+```
+
+## 6. Match with the heat tract files
+
+```{r heat-match}
+heat10 <- readr::read_csv(file.path(heat_dir, "heat_tracts_2010.csv"),
+                          col_types = readr::cols(GEOID = "c"))
+heat20 <- readr::read_csv(file.path(heat_dir, "heat_tracts_2020.csv"),
+                          col_types = readr::cols(GEOID = "c"))
+
+match_report <- function(e, heat, label) {
+  t911  <- unique(e$GEOID)
+  theat <- unique(heat$GEOID)
+  cat("\n====", label, "====\n")
+  cat("911 tracts:", length(t911), "| heat tracts:", length(theat),
+      "| in both:", length(intersect(t911, theat)), "\n")
+  cat("In 911 but not heat:", paste(setdiff(t911, theat), collapse = ", "), "\n")
+  not_in_911 <- heat |> dplyr::filter(!GEOID %in% t911) |>
+    dplyr::select(GEOID, uhii_mean, uhii_coverage_pct, low_coverage)
+  cat("In heat but not 911:\n")
+  print(not_in_911, n = Inf)
+}
+match_report(e10, heat10, "2010 tracts")
+match_report(e20, heat20, "2020 tracts")
+```
+
+## 7. First look: citywide trends and seasonality
+
+Unweighted mean across tracts (a quick look only, not population-weighted).
+
+```{r trends, fig.height = 8}
+dplyr::bind_rows(e10, e20) |>
+  dplyr::group_by(vintage, ecometric, date) |>
+  dplyr::summarise(mean_value = mean(value, na.rm = TRUE), .groups = "drop") |>
+  ggplot(aes(date, mean_value, colour = vintage)) +
+  geom_line() +
+  facet_wrap(~ ecometric, scales = "free_y", ncol = 2) +
+  labs(x = NULL, y = "mean across tracts",
+       title = "Monthly 911 ecometrics, citywide (unweighted tract mean)",
+       subtitle = "Watch for a jump at 2023, where tract vintage (and possibly method) changes") +
+  theme_minimal()
+```
+
+### Suspicious months
+
+Months where most ecometrics fall far below their usual level (citywide mean \< 50% of the median of the surrounding ±3 months) suggest missing data rather than real drops. Flagged only; nothing is removed.
+
+```{r dip-months}
+city <- dplyr::bind_rows(e10, e20) |>
+  dplyr::group_by(ecometric, date) |>
+  dplyr::summarise(m = mean(value, na.rm = TRUE), .groups = "drop") |>
+  dplyr::arrange(ecometric, date) |>
+  dplyr::group_by(ecometric) |>
+  dplyr::mutate(
+    neighbours = sapply(seq_along(m), function(i) {
+      idx <- setdiff(max(1, i - 3):min(length(m), i + 3), i)
+      median(m[idx], na.rm = TRUE)
+    }),
+    ratio = m / neighbours
+  ) |>
+  dplyr::ungroup()
+
+city |>
+  dplyr::group_by(date) |>
+  dplyr::summarise(n_ecometrics_low = sum(ratio < 0.5, na.rm = TRUE),
+                   median_ratio     = round(median(ratio, na.rm = TRUE), 2),
+                   .groups = "drop") |>
+  dplyr::filter(n_ecometrics_low >= 3 | median_ratio < 0.6) |>
+  knitr::kable()
+```
+
+Average by calendar month — is there a summer peak?
+
+```{r seasonality, fig.height = 8}
+dplyr::bind_rows(e10, e20) |>
+  dplyr::group_by(ecometric, month) |>
+  dplyr::summarise(mean_value = mean(value, na.rm = TRUE), .groups = "drop") |>
+  ggplot(aes(month, mean_value)) +
+  annotate("rect", xmin = 5.5, xmax = 8.5, ymin = -Inf, ymax = Inf,
+           alpha = 0.15, fill = "orange") +
+  geom_line() + geom_point() +
+  scale_x_continuous(breaks = 1:12, labels = month.abb) +
+  facet_wrap(~ ecometric, scales = "free_y", ncol = 2) +
+  labs(x = NULL, y = "mean across tracts and years",
+       title = "Seasonal pattern by ecometric (shaded = June–August)") +
+  theme_minimal()
+```
+
+## 8. Save standardised copies
+
+Same values as the raw files, only renamed columns, a `vintage` column and a `date` column.
+
+```{r save}
+readr::write_csv(e10, file.path(out_dir, "911_ct_monthly_2010_2022_std.csv"))
+readr::write_csv(e20, file.path(out_dir, "911_ct_monthly_2023_2025_std.csv"))
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

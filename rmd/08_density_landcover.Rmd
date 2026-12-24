@@ -1,0 +1,472 @@
+---
+title: "08 – Population density and land cover by heat zone, and a density check on the heat effect"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+Three questions:
+
+1.  **How dense is each heat zone?** Residents per square mile for each heat zone, using the 2020 census block populations and land areas already built in `04c`.
+2.  **What is on the ground in each heat zone?** Tree canopy, buildings, roads and other paved surfaces, from the City of Boston / University of Vermont Canopy Change Assessment, by 2020 census tract (2019 land cover if available on 2020 tracts, to match the heat maps; otherwise 2024).
+3.  **Do differences in density explain the heat effect or the poverty-fifth pattern?**
+    - The heat effect within each **density fifth** (same model as the poverty fifths in `06h`).
+    - The heat effect within each **poverty fifth**, allowing the heat effect to vary with density as well.
+
+**What was already done for density (for the record):**
+
+- **Design.** The case-crossover models compare each day with other days of the same weekday in the same month and year (citywide) or in the same tract (tract models). Density does not change from week to week, so it cannot explain why hotter days differ from cooler ones.
+- **`04c`** tested whether the heat effect changes with residential density (per 1 SD). For aggravated assault the ratio was 0.999 (0.979 to 1.020).
+- **`06h`** adjusted the poverty and other SES comparisons for heat × residential density.
+
+This script adds the descriptive picture by heat zone and a fifths version of the density check, so both can be shown on the site.
+
+**A note on land cover and the heat map.** The heat maps come from the July 2019 CAPA Heat Watch campaign. Check the Heat Plan's methods: if those maps were predicted partly from land cover, canopy and paving will match the heat map partly by construction. Land cover then explains *how heat islands form*; it is not independent evidence that paving causes the heat.
+
+Inputs are read only; the canopy files are never changed. Outputs go to `data/clean/landcover/` and `data/clean/daily/density_modification/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+The Canopy Change Assessment downloads from Analyze Boston are unzipped in `data/raw/canopy/2014-2019Data/` and `data/raw/canopy/2019-2024Data/`. They are read only.
+
+```{r settings}
+library(ggplot2)
+canopy_dir <- "data/raw/canopy"
+f_lu20  <- "data/clean/landuse/tract_landuse_2020.csv"             # from 04c
+f_z20   <- "data/clean/zones/tract_zones_vulnerability_2020.csv"   # from 03
+f_inc   <- "data/clean/crime/incidents_std.csv.gz"                 # from 06a
+f_wx    <- "data/clean/weather/logan_daily.csv"                    # from 05
+out_lc  <- "data/clean/landcover"
+out_dm  <- "data/clean/daily/density_modification"
+dir.create(out_lc, recursive = TRUE, showWarnings = FALSE)
+dir.create(out_dm, recursive = TRUE, showWarnings = FALSE)
+
+# NULL = use 2019 land cover if it is on 2020 tracts, otherwise 2024.
+# Set to "2024" to force the 2024 file.
+landcover_layer <- NULL
+
+study_start <- as.Date("2015-06-15"); study_end <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"), seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+km2_per_sqmi <- 2.589988
+stopifnot(dir.exists(canopy_dir), file.exists(f_lu20), file.exists(f_z20),
+          file.exists(f_inc), file.exists(f_wx),
+          file.exists("data/raw/tracts/census_tracts_boston_2020.json"))
+```
+
+## 1. Census-tract land cover files
+
+The download has one census-tract file per period: `2014-2019Data/CT19_Land_Tree_Metrics.geojson` (2019 land cover) and `2019-2024Data/CT24_Land_Tree_Metrics.geojson` (2024 land cover). The 2019 file is preferred because it matches the July 2019 heat maps, but only if it uses 2020 census tracts (the analysis tracts). Otherwise the 2024 file is used.
+
+```{r files}
+f_ct <- c("2019" = file.path(canopy_dir, "2014-2019Data", "CT19_Land_Tree_Metrics.geojson"),
+          "2024" = file.path(canopy_dir, "2019-2024Data", "CT24_Land_Tree_Metrics.geojson"))
+f_ct <- f_ct[file.exists(f_ct)]
+stopifnot("Neither CT19 nor CT24 land cover file found" = length(f_ct) > 0)
+
+lu <- readr::read_csv(f_lu20, col_types = readr::cols(GEOID = "c"))
+f_tr20 <- "data/raw/tracts/census_tracts_boston_2020.json"                # as in 04c
+need <- c("Can_A", "Build_A", "Road_A", "Paved_A", "Imperv_A", "Water_A", "Total_A")
+
+ct <- lapply(f_ct, function(f) sf::st_read(f, quiet = TRUE))
+for (y in names(ct)) cat(y, "file fields:", paste(setdiff(names(ct[[y]]), "geometry"), collapse = ", "), "\n\n")
+
+# Text version of an ID column without scientific notation
+as_id <- function(x) if (is.numeric(x)) format(x, scientific = FALSE, trim = TRUE) else trimws(as.character(x))
+
+# Way 1: an ID column that holds 2020 tract GEOIDs
+match_by_id <- function(a) {
+  cols <- grep("^(GEOID|ID$|TRACT|NAME)", names(a), value = TRUE, ignore.case = TRUE)
+  if (length(cols) == 0) return(list(col = NA, match = 0))
+  m <- sapply(cols, function(cc) mean(lu$GEOID %in% as_id(a[[cc]])))
+  list(col = cols[which.max(m)], match = max(m))
+}
+
+# Way 2: by location. Each canopy tract takes the 2020 tract its interior point falls in.
+tr20 <- sf::st_read(f_tr20, quiet = TRUE)
+tr20 <- dplyr::transmute(tr20, GEOID = as.character(.data[[grep("^GEOID", names(tr20), value = TRUE, ignore.case = TRUE)[1]]]))
+match_by_place <- function(a) {
+  pts <- suppressWarnings(sf::st_point_on_surface(sf::st_make_valid(a)))
+  j <- sf::st_join(pts, sf::st_transform(tr20, sf::st_crs(pts)), join = sf::st_within)
+  # Area check: how much of each canopy tract overlaps the 2020 tract it was given
+  a2 <- sf::st_transform(sf::st_make_valid(a), 26986)
+  t2 <- sf::st_transform(tr20, 26986)
+  a2$GEOID <- j$GEOID
+  share <- sapply(seq_len(nrow(a2)), function(i) {
+    if (is.na(a2$GEOID[i])) return(NA_real_)
+    t <- t2[t2$GEOID == a2$GEOID[i], ]
+    inter <- suppressWarnings(sf::st_intersection(sf::st_geometry(a2[i, ]), sf::st_geometry(t)))
+    if (length(inter) == 0) return(0)
+    as.numeric(sum(sf::st_area(inter)) / sf::st_area(a2[i, ]))
+  })
+  list(GEOID = j$GEOID, share = share)
+}
+
+check <- do.call(rbind, lapply(names(ct), function(y) {
+  a <- ct[[y]]; m <- match_by_id(a)
+  data.frame(year = y, rows = nrow(a),
+             has_land_cover_fields = all(tolower(need) %in% tolower(names(a))),
+             best_id_column = m$col, id_match = round(m$match, 3))
+}))
+knitr::kable(check, row.names = FALSE,
+             caption = "id_match = share of the analysis tracts found in the best ID column (2020 GEOIDs ≈ 1)")
+```
+
+## 2. Tract land cover
+
+Uses the ID column if it holds 2020 GEOIDs; otherwise matches by location and reports how well each canopy tract lines up with its 2020 tract.
+
+```{r pick-layer}
+assign_geoid <- function(y) {
+  a <- ct[[y]]; m <- match_by_id(a)
+  if (m$match >= 0.95) {
+    return(list(GEOID = as_id(a[[m$col]]), how = paste0("ID column ", m$col), share = NULL))
+  }
+  p <- match_by_place(a)
+  list(GEOID = p$GEOID, how = "location", share = p$share)
+}
+
+choices <- check$year[check$has_land_cover_fields]
+if (!is.null(landcover_layer)) choices <- intersect(choices, landcover_layer)
+choices <- c(intersect("2019", choices), setdiff(choices, "2019"))     # try 2019 first
+stopifnot("No file has the land cover fields" = length(choices) > 0)
+
+lc_year <- NA
+for (y in choices) {
+  g <- assign_geoid(y)
+  cat(y, ": tract IDs assigned by", g$how, "\n")
+  ok <- !is.na(g$GEOID) & !duplicated(g$GEOID) & !duplicated(g$GEOID, fromLast = TRUE)
+  if (!is.null(g$share)) {
+    cat("  Overlap with the assigned 2020 tract (share of canopy tract area):\n")
+    print(summary(g$share))
+    cat("  Canopy tracts with under 90% overlap:", sum(g$share < 0.9, na.rm = TRUE), "of", length(g$share), "\n")
+    ok <- ok & !is.na(g$share) & g$share >= 0.9
+  }
+  match <- mean(lu$GEOID %in% g$GEOID[ok])
+  cat("  Analysis tracts matched one-to-one:", round(match, 3), "\n")
+  if (match >= 0.95) { lc_year <- y; keep <- ok; geoid <- g$GEOID; how <- g$how; break }
+}
+if (is.na(lc_year)) stop("Neither file lines up with the 2020 tracts (see above). ",
+                         "The 2019 file is probably on 2010 tracts; set landcover_layer <- \"2024\" or send me this output.")
+cat("Using the", lc_year, "land cover file; tract IDs by", how, "\n")
+
+raw <- sf::st_drop_geometry(ct[[lc_year]])
+pick <- function(nm) names(raw)[tolower(names(raw)) == tolower(nm)][1]
+lc <- data.frame(GEOID = geoid,
+                 total_ac = raw[[pick("Total_A")]], water_ac = raw[[pick("Water_A")]],
+                 canopy_ac = raw[[pick("Can_A")]], building_ac = raw[[pick("Build_A")]],
+                 road_ac = raw[[pick("Road_A")]], paved_ac = raw[[pick("Paved_A")]],
+                 imperv_ac = raw[[pick("Imperv_A")]])[keep, ]
+lu_missing <- setdiff(lu$GEOID, lc$GEOID)
+cat("Analysis tracts without land cover:", length(lu_missing),
+    if (length(lu_missing)) paste0("(", paste(lu_missing, collapse = ", "), ")") else "", "\n")
+```
+
+Percentages are of **land** (total area minus water), so waterfront tracts are not diluted by harbour. Acres are summed before dividing, so zone figures are area-weighted.
+
+```{r tract-lc}
+lc <- lc |>
+  dplyr::mutate(land_ac = total_ac - water_ac,
+                pct_canopy   = 100 * canopy_ac / land_ac,
+                pct_building = 100 * building_ac / land_ac,
+                pct_road     = 100 * road_ac / land_ac,
+                pct_paved    = 100 * paved_ac / land_ac,
+                pct_imperv   = 100 * imperv_ac / land_ac)
+
+summary(lc[lc$GEOID %in% lu$GEOID, c("pct_canopy", "pct_building", "pct_road", "pct_paved", "pct_imperv")])
+cat("Check: buildings + roads + other paved = impervious (max difference, acres):",
+    round(max(abs(lc$building_ac + lc$road_ac + lc$paved_ac - lc$imperv_ac), na.rm = TRUE), 2), "\n")
+
+readr::write_csv(dplyr::filter(lc, GEOID %in% lu$GEOID) |> dplyr::mutate(land_cover_year = lc_year),
+                 file.path(out_lc, "tract_landcover_2020.csv"))
+```
+
+## 3. Density and land cover by heat zone
+
+```{r zones}
+tz <- lu |>
+  dplyr::select(GEOID, uhii_mean, heat_zone, pop, land_km2, pop_density) |>
+  dplyr::inner_join(lc, by = "GEOID")
+cat("Analysis tracts with land cover:", nrow(tz), "of", nrow(lu), "\n")
+
+zone <- tz |>
+  dplyr::group_by(heat_zone) |>
+  dplyr::summarise(tracts = dplyr::n(),
+                   residents = sum(pop),
+                   residents_per_sqmi = sum(pop) / sum(land_km2) * km2_per_sqmi,
+                   median_tract_residents_per_sqmi = median(pop_density) * km2_per_sqmi,
+                   pct_canopy   = 100 * sum(canopy_ac) / sum(land_ac),
+                   pct_building = 100 * sum(building_ac) / sum(land_ac),
+                   pct_road     = 100 * sum(road_ac) / sum(land_ac),
+                   pct_paved    = 100 * sum(paved_ac) / sum(land_ac),
+                   pct_imperv   = 100 * sum(imperv_ac) / sum(land_ac),
+                   .groups = "drop")
+city <- tz |>
+  dplyr::summarise(heat_zone = NA, tracts = dplyr::n(), residents = sum(pop),
+                   residents_per_sqmi = sum(pop) / sum(land_km2) * km2_per_sqmi,
+                   median_tract_residents_per_sqmi = median(pop_density) * km2_per_sqmi,
+                   pct_canopy   = 100 * sum(canopy_ac) / sum(land_ac),
+                   pct_building = 100 * sum(building_ac) / sum(land_ac),
+                   pct_road     = 100 * sum(road_ac) / sum(land_ac),
+                   pct_paved    = 100 * sum(paved_ac) / sum(land_ac),
+                   pct_imperv   = 100 * sum(imperv_ac) / sum(land_ac))
+zone_out <- dplyr::bind_rows(zone, city) |>
+  dplyr::mutate(land_cover_year = lc_year) |>
+  dplyr::mutate(dplyr::across(c(residents_per_sqmi, median_tract_residents_per_sqmi), ~ round(.x, -1)),
+                dplyr::across(dplyr::starts_with("pct_"), ~ round(.x, 1)))
+readr::write_csv(zone_out, file.path(out_lc, "zone_density_landcover.csv"))
+knitr::kable(zone_out, caption = "By heat zone (1 = coolest, 5 = hottest; last row = all analysis tracts). Land cover % of land area; density = residents per square mile of land")
+```
+
+```{r zone-plot, fig.height = 5}
+zone |>
+  dplyr::select(heat_zone, Canopy = pct_canopy, Buildings = pct_building,
+                Roads = pct_road, `Other paved` = pct_paved) |>
+  tidyr::pivot_longer(-heat_zone, names_to = "cover", values_to = "pct") |>
+  dplyr::mutate(cover = factor(cover, c("Canopy", "Buildings", "Roads", "Other paved"))) |>
+  ggplot(aes(factor(heat_zone), pct, fill = cover)) +
+  geom_col(position = "dodge") +
+  labs(x = "Heat zone (1 = coolest, 5 = hottest)", y = "% of land", fill = NULL) +
+  theme_minimal()
+```
+
+How closely each measure goes with tract heat (Spearman, across analysis tracts):
+
+```{r cors}
+data.frame(measure = c("Residents per sq mi", "% canopy", "% buildings", "% roads",
+                       "% other paved", "% impervious"),
+           spearman_with_UHII = round(c(
+             cor(tz$uhii_mean, tz$pop_density, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_canopy, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_building, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_road, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_paved, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_imperv, method = "spearman")), 2)) |>
+  knitr::kable(caption = "Correlation with tract mean UHII")
+```
+
+These are descriptions of where heat and land cover coincide, not causal estimates (see the note in Purpose).
+
+## 4. Density check on the heat effect
+
+Same tract × day case-crossover data and model as `06h` (strata tract × year × month × weekday; rain and holidays; standard errors clustered by date; exposure = mean over the day and the 3 days before, per +5 °F). Two sets of models:
+
+- **A. Heat effect by density fifth:** `x:factor(density fifth)`.
+- **B. Heat effect by poverty fifth, density-adjusted:** `x:factor(poverty fifth) + x:z_pop`, compared with the unadjusted poverty fifths from `06h`.
+
+Fifths: 38 tracts each, by residents per km² (A) and by % in poverty (B, as in `06h`). Same outcomes as `06h`; "Shootings" is the old police flag and is kept only so the two scripts line up (the site uses the gunfire outcomes from `06l`).
+
+```{r tract-day-data}
+std <- function(x) (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+z <- readr::read_csv(f_z20, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |>
+  dplyr::select(GEOID, pct_poverty)
+tc <- lu |>
+  dplyr::select(GEOID, z_pop, pop_density) |>
+  dplyr::inner_join(z, by = "GEOID") |>
+  dplyr::mutate(dens_q = dplyr::ntile(pop_density, 5),
+                pov_q  = dplyr::ntile(pct_poverty, 5))
+cat("Tracts:", nrow(tc), "\n")
+
+tc |>
+  dplyr::group_by(density_fifth = dens_q) |>
+  dplyr::summarise(tracts = dplyr::n(),
+                   residents_per_sqmi = sprintf("%s–%s",
+                     format(round(min(pop_density) * km2_per_sqmi, -2), big.mark = ","),
+                     format(round(max(pop_density) * km2_per_sqmi, -2), big.mark = ",")),
+                   median_poverty_pct = round(median(pct_poverty, na.rm = TRUE), 1),
+                   .groups = "drop") |>
+  knitr::kable(caption = "Density fifths (1 = least dense, 5 = most dense)")
+cat("Spearman, density vs poverty across tracts:",
+    round(cor(tc$pop_density, tc$pct_poverty, method = "spearman", use = "complete.obs"), 2), "\n")
+
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, date, code, shooting, GEOID),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), code = as.integer(code), shooting = shooting == "TRUE") |>
+  dplyr::filter(date >= study_start, date <= study_end, GEOID %in% tc$GEOID)
+codes <- list(agg_assault = 400:432, simple_assault = 800:802, robbery = 300:381,
+              disorder = 2400:2405, vandalism = 1400:1402, threats = 2647)
+outcomes <- c(names(codes), "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings (old police flag)")
+fl <- sapply(codes, function(cc) as.integer(inc$code %in% cc))
+fl <- cbind(fl, shootings = as.integer(inc$shooting %in% TRUE))
+fs <- rowsum(fl, inc$INCIDENT_NUMBER) > 0
+first <- inc[!duplicated(inc$INCIDENT_NUMBER), c("INCIDENT_NUMBER", "date", "GEOID")]
+one <- data.frame(INCIDENT_NUMBER = rownames(fs), fs * 1L, check.names = FALSE) |>
+  dplyr::left_join(first, by = "INCIDENT_NUMBER")
+counts <- one |> dplyr::group_by(GEOID, date) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop")
+
+grid <- tidyr::expand_grid(GEOID = tc$GEOID, date = seq(study_start, study_end, by = "day"))
+td <- dplyr::left_join(grid, counts, by = c("GEOID", "date"))
+td[outcomes] <- lapply(td[outcomes], function(x) ifelse(is.na(x), 0L, x))
+td <- dplyr::filter(td, !date %in% excluded_days)
+
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |> dplyr::arrange(date) |>
+  dplyr::mutate(tmax5_ma03 = (tmax_f + dplyr::lag(tmax_f, 1) + dplyr::lag(tmax_f, 2) + dplyr::lag(tmax_f, 3)) / 4 / 5,
+                tmin5_ma03 = (tmin_f + dplyr::lag(tmin_f, 1) + dplyr::lag(tmin_f, 2) + dplyr::lag(tmin_f, 3)) / 4 / 5)
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+td <- td |>
+  dplyr::left_join(dplyr::select(wx, date, tmax5_ma03, tmin5_ma03, prcp_in), by = "date") |>
+  dplyr::left_join(dplyr::select(tc, GEOID, z_pop, dens_q, pov_q), by = "GEOID") |>
+  dplyr::mutate(month = as.integer(format(date, "%m")),
+                stratum = paste(GEOID, format(date, "%Y"), month, format(date, "%u"), sep = "-"),
+                holiday = as.integer(date %in% holidays))
+cat("Tract-days:", nrow(td), "| tracts:", dplyr::n_distinct(td$GEOID), "\n")
+```
+
+About 28 models; expect 5–15 minutes.
+
+```{r models}
+specs <- list("Daily max, all year" = list(x = "tmax5_ma03", months = 1:12),
+              "Daily min, May–Sep"  = list(x = "tmin5_ma03", months = 5:9))
+fit <- function(dd, rhs) tryCatch(
+  fixest::fepois(stats::as.formula(paste("y ~", rhs, "+ prcp_in + holiday | stratum")),
+                 dd, cluster = ~ date, notes = FALSE),
+  error = function(e) { message("Model failed: ", conditionMessage(e)); NULL })
+est <- function(m, term) {
+  b <- coef(m)[[term]]; se <- sqrt(vcov(m)[term, term])
+  c(rr = exp(b), lo = exp(b - 1.96 * se), hi = exp(b + 1.96 * se), p = 2 * pnorm(-abs(b / se)))
+}
+
+d_rows <- list(); p_rows <- list()
+for (s in names(specs)) for (o in outcomes) {
+  dd <- dplyr::filter(td, month %in% specs[[s]]$months)
+  dd$y <- dd[[o]]; dd$x <- dd[[specs[[s]]$x]]
+
+  md <- fit(dd, "x:factor(dens_q)")
+  if (!is.null(md)) for (q in 1:5) d_rows[[length(d_rows) + 1]] <- data.frame(
+    exposure = s, outcome = outcome_labels[[o]], density_fifth = q,
+    t(est(md, paste0("x:factor(dens_q)", q))))
+
+  mp <- fit(dd, "x:factor(pov_q) + x:z_pop")
+  if (!is.null(mp)) {
+    for (q in 1:5) p_rows[[length(p_rows) + 1]] <- data.frame(
+      exposure = s, outcome = outcome_labels[[o]], poverty_fifth = q, term = "poverty fifth",
+      t(est(mp, paste0("x:factor(pov_q)", q))))
+    p_rows[[length(p_rows) + 1]] <- data.frame(
+      exposure = s, outcome = outcome_labels[[o]], poverty_fifth = NA, term = "density (per 1 SD)",
+      t(est(mp, "x:z_pop")))
+  }
+}
+dens <- dplyr::bind_rows(d_rows)
+povd <- dplyr::bind_rows(p_rows)
+stopifnot("No density-fifth models fitted" = nrow(dens) > 0,
+          "No density-adjusted poverty models fitted" = nrow(povd) > 0)
+readr::write_csv(dens, file.path(out_dm, "heat_effect_by_density_fifth.csv"))
+readr::write_csv(povd, file.path(out_dm, "heat_effect_by_poverty_fifth_density_adjusted.csv"))
+```
+
+### A. Heat effect by density fifth
+
+```{r dens-plot, fig.height = 7}
+ggplot(dens, aes(factor(density_fifth), 100 * (rr - 1))) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_pointrange(aes(ymin = 100 * (lo - 1), ymax = 100 * (hi - 1)), colour = "#08519c", size = 0.25) +
+  facet_grid(exposure ~ outcome, scales = "free_y") +
+  labs(x = "Density fifth (1 = least dense, 5 = most dense)",
+       y = "Change per +5 °F (%, lags 0–3)") +
+  theme_minimal(base_size = 9)
+```
+
+```{r dens-table, results = "asis"}
+cellf <- function(rr, lo, hi) sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1))
+for (s in names(specs)) {
+  dens |>
+    dplyr::filter(exposure == s) |>
+    dplyr::mutate(cell = cellf(rr, lo, hi)) |>
+    dplyr::select(outcome, density_fifth, cell) |>
+    tidyr::pivot_wider(names_from = density_fifth, values_from = cell, names_prefix = "D") |>
+    knitr::kable(caption = paste0(s, ": change per +5 °F by density fifth")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+### B. Poverty fifths with and without density
+
+Unadjusted poverty-fifth results are read from `06h`'s output for side-by-side comparison.
+
+```{r pov-compare, results = "asis"}
+f_06h <- "data/clean/daily/ses_modification/heat_effect_by_poverty_quintile.csv"
+stopifnot(file.exists(f_06h))
+unadj <- readr::read_csv(f_06h) |>
+  dplyr::mutate(outcome = ifelse(outcome == "Shootings", "Shootings (old police flag)", outcome)) |>
+  dplyr::transmute(exposure, outcome, poverty_fifth = poverty_quintile, unadjusted = cellf(rr, lo, hi))
+adj <- povd |>
+  dplyr::filter(term == "poverty fifth") |>
+  dplyr::transmute(exposure, outcome, poverty_fifth, density_adjusted = cellf(rr, lo, hi))
+cmp <- dplyr::full_join(unadj, adj, by = c("exposure", "outcome", "poverty_fifth"))
+for (s in names(specs)) {
+  cmp |>
+    dplyr::filter(exposure == s, outcome == "Aggravated assault") |>
+    dplyr::select(poverty_fifth, unadjusted, density_adjusted) |>
+    knitr::kable(caption = paste0(s, ", aggravated assault: change per +5 °F by poverty fifth, without and with heat × density")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+readr::write_csv(cmp, file.path(out_dm, "poverty_fifth_with_without_density.csv"))
+```
+
+```{r pov-all, results = "asis"}
+for (s in names(specs)) {
+  cmp |>
+    dplyr::filter(exposure == s) |>
+    dplyr::mutate(cell = paste0(unadjusted, " → ", density_adjusted)) |>
+    dplyr::select(outcome, poverty_fifth, cell) |>
+    tidyr::pivot_wider(names_from = poverty_fifth, values_from = cell, names_prefix = "P") |>
+    knitr::kable(caption = paste0(s, ", all outcomes: unadjusted → density-adjusted")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+povd |>
+  dplyr::filter(term == "density (per 1 SD)") |>
+  dplyr::mutate(ratio = sprintf("%.3f (%.3f to %.3f)", rr, lo, hi), p = signif(p, 2)) |>
+  dplyr::select(exposure, outcome, ratio, p) |>
+  knitr::kable(caption = "Density term in the adjusted model: change in the heat effect per 1 SD denser tract")
+```
+
+**Reading the results:** if the density fifths show similar heat effects, and the poverty-fifth estimates barely move once density is in the model, density does not explain the heat–violence association or the poverty pattern. Fifteen-plus comparisons are made here; expect about 1 in 20 to reach p \< 0.05 by chance.
+
+## 5. Output files
+
+```{r outputs}
+for (f in c(file.path(out_lc, c("tract_landcover_2020.csv", "zone_density_landcover.csv")),
+            file.path(out_dm, c("heat_effect_by_density_fifth.csv",
+                                "heat_effect_by_poverty_fifth_density_adjusted.csv",
+                                "poverty_fifth_with_without_density.csv")))) {
+  cat(f, ":", file.exists(f), "\n")
+}
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

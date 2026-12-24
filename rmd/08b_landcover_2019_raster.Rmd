@@ -1,0 +1,287 @@
+---
+title: "08b – 2019 land cover on 2020 census tracts, from the city's land cover raster"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+`08` used the city's **2024** tract land cover table, because the **2019**
+table is on 2010 census tracts (it matched only 72% of the analysis tracts).
+The heat maps are from **July 2019**, so this script builds 2019 land cover on
+the **2020** analysis tracts directly from the city's 2019 land cover raster
+(`landcover_2019_boston.tif`, 1 ft cells).
+
+Raster value 0 means outside the mapped area (the harbour and land beyond the
+city line). It is not declared as "no data" in the file, so it is excluded by
+hand; shares use classes 1–7 only.
+
+Method: for each analysis tract, the share of the tract covered by each land
+cover class, weighting cells cut by the tract boundary by the fraction inside
+(`exactextractr`, summary `"frac"`). Percentages are of **land** (water
+excluded), as in `08`.
+
+**Validation first.** The same method is run on the **2024** raster and
+compared with the city's own 2024 tract table (`CT24_Land_Tree_Metrics`). If
+the method reproduces the city's 2024 numbers, the 2019 numbers can be trusted.
+The 2019 canopy is also compared with the 2019 canopy field in the 2024 tract
+file, if that field is what the data dictionary suggests.
+
+Raster classes (data dictionary): 1 Tree Canopy, 2 Grass/Shrubs, 3 Bare Soil,
+4 Water, 5 Building, 6 Road/Railroad, 7 Other Paved Surface.
+
+Inputs are read only. Outputs to `data/clean/landcover/`. The rasters are
+large (about 4.5 billion cells); each one may take 10–40 minutes. Results are cached
+so a re-knit doesn't redo them.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+Needs the packages `terra` and `exactextractr` (`install.packages(c("terra", "exactextractr"))`).
+
+```{r settings}
+library(ggplot2)
+f_r19   <- "data/raw/canopy/2014-2019Data/landcover_2019_boston.tif"
+f_r24   <- "data/raw/canopy/2019-2024Data/landcover_2024_boston.tif"
+f_ct24  <- "data/raw/canopy/2019-2024Data/CT24_Land_Tree_Metrics.geojson"
+f_tr20  <- "data/raw/tracts/census_tracts_boston_2020.json"           # as in 04c
+f_lu20  <- "data/clean/landuse/tract_landuse_2020.csv"                # from 04c
+out_lc  <- "data/clean/landcover"
+dir.create(out_lc, recursive = TRUE, showWarnings = FALSE)
+
+run_2024_check <- TRUE      # validation against the city's 2024 tract table
+km2_per_sqmi <- 2.589988
+classes <- c(`1` = "canopy", `2` = "grass", `3` = "soil", `4` = "water",
+             `5` = "building", `6` = "road", `7` = "paved")
+stopifnot(file.exists(f_r19), file.exists(f_tr20), file.exists(f_lu20), file.exists(f_ct24),
+          requireNamespace("terra", quietly = TRUE), requireNamespace("exactextractr", quietly = TRUE))
+```
+
+## 1. The rasters
+
+```{r rasters}
+r19 <- terra::rast(f_r19)
+r19
+cat("Cells:", format(terra::ncell(r19), big.mark = ","), "\n")
+if (file.exists(f_r24)) { r24 <- terra::rast(f_r24); r24 } else run_2024_check <- FALSE
+```
+
+Class values present (from a sample of cells, so this is quick):
+
+```{r values}
+s <- terra::spatSample(r19, 200000, method = "regular", na.rm = TRUE)
+table(s[[1]])
+# 0 = outside the mapped area (harbour, land beyond the city line); it is not
+# declared as "no data" in the file, so it is set aside here by hand.
+stopifnot("Raster values are not 0 (outside) or the 1–7 classes in the data dictionary" =
+            all(unique(s[[1]]) %in% 0:7))
+```
+
+## 2. Analysis tracts
+
+```{r tracts}
+lu <- readr::read_csv(f_lu20, col_types = readr::cols(GEOID = "c"))
+tr <- sf::st_read(f_tr20, quiet = TRUE)
+id <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+tr <- tr |>
+  dplyr::transmute(GEOID = as.character(.data[[id]])) |>
+  dplyr::filter(GEOID %in% lu$GEOID) |>
+  sf::st_make_valid() |>
+  sf::st_transform(terra::crs(r19))
+cat("Analysis tracts:", nrow(tr), "of", nrow(lu), "\n")
+stopifnot(nrow(tr) == nrow(lu))
+```
+
+## 3. Land cover shares per tract
+
+`frac_k` = share of the tract's cells in class k (0–7). `mapped_cells` = cells
+in classes 1–7 (fractional at the edges), so coverage can be checked against
+the tract's area.
+
+```{r extract-fun}
+extract_lc <- function(r, cache) {
+  if (file.exists(cache)) return(readr::read_csv(cache, col_types = readr::cols(GEOID = "c")))
+  t0 <- Sys.time()
+  x <- exactextractr::exact_extract(r, tr, c("frac", "count"), append_cols = "GEOID",
+                                    max_cells_in_memory = 3e7, progress = FALSE)
+  cat("Extraction took", round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1), "minutes\n")
+  readr::write_csv(x, cache)
+  x
+}
+to_pct <- function(x) {
+  for (k in c("0", names(classes))) if (!paste0("frac_", k) %in% names(x)) x[[paste0("frac_", k)]] <- 0
+  # Land = classes 1–7 except water (4); class 0 (outside the mapped area) is left out
+  land <- x$frac_1 + x$frac_2 + x$frac_3 + x$frac_5 + x$frac_6 + x$frac_7
+  data.frame(GEOID = x$GEOID,
+             pct_canopy   = 100 * x$frac_1 / land,
+             pct_building = 100 * x$frac_5 / land,
+             pct_road     = 100 * x$frac_6 / land,
+             pct_paved    = 100 * x$frac_7 / land,
+             pct_imperv   = 100 * (x$frac_5 + x$frac_6 + x$frac_7) / land,
+             water_share  = x$frac_4 / (1 - x$frac_0),
+             mapped_cells = x$count * (1 - x$frac_0))
+}
+```
+
+### 3a. Validation: 2024 raster vs the city's 2024 tract table
+
+```{r check-2024}
+if (run_2024_check) {
+  x24 <- to_pct(extract_lc(r24, file.path(out_lc, "cache_raster_fracs_2024.csv")))
+  ct <- sf::st_drop_geometry(sf::st_read(f_ct24, quiet = TRUE))
+  pick <- function(nm) names(ct)[tolower(names(ct)) == tolower(nm)][1]
+  city <- data.frame(GEOID = as.character(ct[[grep("^GEOID", names(ct), value = TRUE, ignore.case = TRUE)[1]]]),
+                     land = ct[[pick("Total_A")]] - ct[[pick("Water_A")]],
+                     can = ct[[pick("Can_A")]], bld = ct[[pick("Build_A")]],
+                     road = ct[[pick("Road_A")]], pav = ct[[pick("Paved_A")]])
+  city <- dplyr::transmute(city, GEOID,
+                           city_canopy = 100 * can / land, city_building = 100 * bld / land,
+                           city_road = 100 * road / land, city_paved = 100 * pav / land)
+  v <- dplyr::inner_join(x24, city, by = "GEOID")
+  val <- data.frame(
+    measure = c("Canopy", "Buildings", "Roads", "Other paved"),
+    tracts = nrow(v),
+    correlation = round(c(cor(v$pct_canopy, v$city_canopy), cor(v$pct_building, v$city_building),
+                          cor(v$pct_road, v$city_road), cor(v$pct_paved, v$city_paved)), 3),
+    mean_abs_diff_pts = round(c(mean(abs(v$pct_canopy - v$city_canopy)), mean(abs(v$pct_building - v$city_building)),
+                                mean(abs(v$pct_road - v$city_road)), mean(abs(v$pct_paved - v$city_paved))), 2),
+    max_abs_diff_pts = round(c(max(abs(v$pct_canopy - v$city_canopy)), max(abs(v$pct_building - v$city_building)),
+                               max(abs(v$pct_road - v$city_road)), max(abs(v$pct_paved - v$city_paved))), 2))
+  knitr::kable(val, caption = "This method on the 2024 raster vs the city's 2024 tract table (percentage points of land)")
+}
+```
+
+If the correlations are near 1 and differences are a fraction of a point, the
+method reproduces the city's numbers. Small differences can come from the
+city's own handling of tract edges or water.
+
+### 3b. 2019 land cover on 2020 tracts
+
+```{r extract-2019}
+x19 <- to_pct(extract_lc(r19, file.path(out_lc, "cache_raster_fracs_2019.csv")))
+summary(x19[, c("pct_canopy", "pct_building", "pct_road", "pct_paved", "pct_imperv")])
+
+# Coverage: raster cells inside each tract vs the tract's area (should be ~1;
+# lower means part of the tract is outside the raster, e.g. at the city edge)
+cell_area <- prod(terra::res(r19))
+tr_area <- as.numeric(sf::st_area(tr))
+cov <- data.frame(GEOID = tr$GEOID, coverage = x19$mapped_cells[match(tr$GEOID, x19$GEOID)] * cell_area / tr_area)
+summary(cov$coverage)
+cat("Tracts with under 95% raster coverage:", sum(cov$coverage < 0.95, na.rm = TRUE), "\n")
+if (any(cov$coverage < 0.95, na.rm = TRUE)) knitr::kable(dplyr::filter(cov, coverage < 0.95))
+```
+
+Coverage near 1 means the land cover map covers the whole tract. Lower values
+are usually tracts that extend past the city boundary or into the harbour
+(value 0); the shares then describe the mapped part.
+
+### 3c. 2019 canopy cross-check
+
+The 2024 tract file holds canopy fields for the start and end of 2019–2024.
+If one of them matches this 2019 canopy, the two sources agree.
+
+```{r canopy-xcheck}
+ct <- sf::st_drop_geometry(sf::st_read(f_ct24, quiet = TRUE))
+gid <- as.character(ct[[grep("^GEOID", names(ct), value = TRUE, ignore.case = TRUE)[1]]])
+land24 <- ct[[names(ct)[tolower(names(ct)) == "total_a"][1]]] - ct[[names(ct)[tolower(names(ct)) == "water_a"][1]]]
+tc_fields <- grep("^TreeCan", names(ct), value = TRUE)
+xc <- data.frame(field = tc_fields, t(sapply(tc_fields, function(f) {
+  pct <- 100 * ct[[f]] / land24
+  m <- match(x19$GEOID, gid)
+  c(correlation_with_raster_2019 = round(cor(x19$pct_canopy, pct[m], use = "complete.obs"), 3),
+    mean_abs_diff_pts = round(mean(abs(x19$pct_canopy - pct[m]), na.rm = TRUE), 2))
+})), row.names = NULL)
+knitr::kable(xc, caption = "2019 canopy from the raster vs each canopy field in the 2024 tract file (as % of land)")
+```
+
+## 4. Density and land cover by heat zone, 2019
+
+```{r zones}
+tz <- lu |>
+  dplyr::select(GEOID, uhii_mean, heat_zone, pop, land_km2, pop_density) |>
+  dplyr::inner_join(x19, by = "GEOID") |>
+  dplyr::mutate(w = land_km2)   # weight each tract's shares by its land area
+cat("Analysis tracts with 2019 land cover:", nrow(tz), "of", nrow(lu), "\n")
+
+wmean <- function(x, w) sum(x * w) / sum(w)
+summ <- function(d) dplyr::summarise(d,
+  tracts = dplyr::n(), residents = sum(pop),
+  residents_per_sqmi = sum(pop) / sum(land_km2) * km2_per_sqmi,
+  median_tract_residents_per_sqmi = median(pop_density) * km2_per_sqmi,
+  pct_canopy = wmean(pct_canopy, w), pct_building = wmean(pct_building, w),
+  pct_road = wmean(pct_road, w), pct_paved = wmean(pct_paved, w),
+  pct_imperv = wmean(pct_imperv, w), .groups = "drop")
+zone <- summ(dplyr::group_by(tz, heat_zone))
+zone_out <- dplyr::bind_rows(zone, dplyr::mutate(summ(tz), heat_zone = NA)) |>
+  dplyr::mutate(land_cover_year = 2019,
+                dplyr::across(c(residents_per_sqmi, median_tract_residents_per_sqmi), ~ round(.x, -1)),
+                dplyr::across(dplyr::starts_with("pct_"), ~ round(.x, 1)))
+readr::write_csv(zone_out, file.path(out_lc, "zone_density_landcover_2019.csv"))
+readr::write_csv(dplyr::mutate(x19, land_cover_year = 2019), file.path(out_lc, "tract_landcover_2019.csv"))
+knitr::kable(zone_out, caption = "By heat zone, 2019 land cover (1 = coolest, 5 = hottest; last row = all analysis tracts). % of land area, weighted by tract land area")
+```
+
+Tract shares are weighted by tract land area (Census land area from `04c`),
+which approximates summing the cells. This is a little different from `08`,
+which summed the city's acreages; the 2019-vs-2024 comparison below uses the
+same weighting for both years.
+
+### 2019 vs 2024 by heat zone
+
+```{r compare-years}
+if (run_2024_check) {
+  z24 <- summ(dplyr::group_by(dplyr::inner_join(dplyr::select(lu, GEOID, heat_zone, pop, land_km2, pop_density),
+                                                x24, by = "GEOID") |> dplyr::mutate(w = land_km2), heat_zone))
+  dplyr::inner_join(
+    dplyr::select(zone, heat_zone, canopy_2019 = pct_canopy, building_2019 = pct_building, imperv_2019 = pct_imperv),
+    dplyr::select(z24, heat_zone, canopy_2024 = pct_canopy, building_2024 = pct_building, imperv_2024 = pct_imperv),
+    by = "heat_zone") |>
+    dplyr::mutate(dplyr::across(-heat_zone, ~ round(.x, 1))) |>
+    knitr::kable(caption = "Land cover by heat zone, 2019 vs 2024 (same method, % of land)")
+}
+```
+
+```{r zone-plot, fig.height = 5}
+zone |>
+  dplyr::select(heat_zone, Canopy = pct_canopy, Buildings = pct_building,
+                Roads = pct_road, `Other paved` = pct_paved) |>
+  tidyr::pivot_longer(-heat_zone, names_to = "cover", values_to = "pct") |>
+  dplyr::mutate(cover = factor(cover, c("Canopy", "Buildings", "Roads", "Other paved"))) |>
+  ggplot(aes(factor(heat_zone), pct, fill = cover)) +
+  geom_col(position = "dodge") +
+  labs(x = "Heat zone (1 = coolest, 5 = hottest)", y = "% of land, 2019", fill = NULL) +
+  theme_minimal()
+```
+
+```{r cors}
+data.frame(measure = c("Residents per sq mi", "% canopy", "% buildings", "% roads",
+                       "% other paved", "% impervious"),
+           spearman_with_UHII = round(c(
+             cor(tz$uhii_mean, tz$pop_density, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_canopy, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_building, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_road, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_paved, method = "spearman"),
+             cor(tz$uhii_mean, tz$pct_imperv, method = "spearman")), 2)) |>
+  knitr::kable(caption = "Correlation with tract mean UHII, 2019 land cover")
+```
+
+These describe where heat and land cover coincide; they are not causal
+estimates. If the Heat Watch maps were modelled partly from land cover, some
+of this agreement is built in.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

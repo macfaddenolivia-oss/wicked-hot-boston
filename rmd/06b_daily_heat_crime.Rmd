@@ -1,0 +1,583 @@
+---
+title: "06b – Hot days and police-reported crime and disorder (daily, with day lags)"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Question and design
+
+**Question 1:** On hotter days, are there more police-reported assaults, robberies, disorder, vandalism, threats and shootings in Boston, on the day itself and over the following days (lags)?
+
+**Question 2:** Is the hot-day effect stronger where incidents happen in hotter places (100 m heat class, downtown heat-island core, tract heat zone)?
+
+- **Outcomes:** daily counts of **incidents** (one per incident number, not offense rows), defined by offense code so both record systems map the same way (section 2). Shootings from the shooting flag.
+- **Exposure:** daily maximum temperature at Boston Logan (°F), from `data/clean/weather/logan_daily.csv` (made by `05`). Sensitivity: daily minimum.
+- **Design:** time-stratified case-crossover, fitted as a conditional quasi-Poisson model. Each day is compared only with the same weekday in the same month and year (stratum), which removes season, long-term trend, weekday patterns and level shifts between record systems (e.g. the 2019 change in the shooting flag), as long as the change does not alter the heat effect itself.
+- **Lags:** distributed lag non-linear model (`dlnm`), lags 0–3 days (main) and 0–7 days (to see whether a spike is followed by a dip, i.e. incidents moved earlier rather than added).
+- **Covariates:** public holidays; precipitation (same day).
+- **Window:** June 15, 2015 – December 31, 2025. Excluded days (reporting gaps found in `06a`): 2024-02-05 and 2024-03-08 to 2024-03-13. 2026 used only in a sensitivity check.
+
+**Sensitivity checks:** excluding 2020; warm season only (May–September); daily minimum instead of maximum; lags 0–7; each record system separately; including 2026; without holiday adjustment; year by year; daily max heat index instead of temperature and adjustment for dew point (once `05b` has been run).
+
+**Also:** time of day (day vs night) and weekday vs weekend (section 9b); incidents attributable to warm days, split into moderate and extreme heat (section 10b).
+
+**Inputs only read, never changed.** All outputs go to `data/clean/daily/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings, packages, paths
+
+```{r settings}
+# install.packages(c("dlnm", "gnm"))   # once, if needed
+library(ggplot2)
+library(splines)
+
+study_start   <- as.Date("2015-06-15")
+study_end     <- as.Date("2025-12-31")
+end_with_2026 <- as.Date("2026-12-14")   # 2026-12-15 is a partial day
+excluded_days <- c(as.Date("2024-02-05"),
+                   seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+
+max_lag      <- 3    # main
+max_lag_long <- 7    # displacement check
+warm_months  <- 5:9
+
+f_inc <- "data/clean/crime/incidents_std.csv.gz"
+f_wx  <- "data/clean/weather/logan_daily.csv"
+f_hum <- "data/clean/weather/logan_daily_humidity.csv"   # from 05b (optional)
+out_dir <- "data/clean/daily"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_inc), file.exists(f_wx))
+```
+
+## 1. Read standardised incidents and weather
+
+```{r read}
+inc <- readr::read_csv(
+  f_inc,
+  col_select = c(INCIDENT_NUMBER, OCCURRED_ON_DATE, date, hour, code, desc, era, shooting,
+                 heat_class, in_core, heat_zone, analysis_tract),
+  col_types = readr::cols(.default = "c"))
+
+inc <- inc |>
+  dplyr::mutate(date       = as.Date(date),
+                code       = as.integer(code),
+                shooting   = shooting == "TRUE",
+                heat_class = as.integer(heat_class),
+                in_core    = as.integer(in_core),
+                heat_zone  = as.integer(heat_zone),
+                hour       = as.integer(hour),
+                # time recorded exactly 00:00:00 = time unknown (see 06a)
+                time_known = substr(OCCURRED_ON_DATE, 12, 19) != "00:00:00")
+
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d"))
+
+cat("Incident rows:", nrow(inc), "| incidents:", dplyr::n_distinct(inc$INCIDENT_NUMBER), "\n")
+cat("Weather days:", nrow(wx), "from", format(min(wx$date)), "to", format(max(wx$date)), "\n")
+```
+
+## 2. Outcome definitions (by offense code)
+
+```{r definitions}
+outcome_codes <- list(
+  agg_assault    = 400:432,                 # aggravated assault, incl. 400 migrated reports
+  simple_assault = 800:802,                 # incl. 800 migrated reports
+  robbery        = 300:381,                 # incl. 300 migrated reports
+  disorder       = 2400:2405,               # affray, disturbing the peace, disorderly conduct
+                                            # (3305 dropped: mostly DEMONSTRATIONS/RIOT, decided Dec 17, 2026)
+  vandalism      = 1400:1402,               # incl. 1400 migrated reports
+  threats        = 2647)
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+
+# Check: every description that each code range picks up, by record system
+incl <- dplyr::bind_rows(lapply(names(outcome_codes), function(o)
+  inc |> dplyr::filter(code %in% outcome_codes[[o]]) |>
+    dplyr::count(outcome = o, code, desc, era)))
+incl |>
+  tidyr::pivot_wider(names_from = era, values_from = n, values_fill = 0) |>
+  dplyr::arrange(outcome, code) |>
+  knitr::kable(caption = "Offense rows included in each outcome, by record system")
+readr::write_csv(incl, file.path(out_dir, "outcome_codes_included.csv"))
+```
+
+## 3. One row per incident
+
+In 2015–2018 one incident can have several offense rows. An incident counts towards an outcome if **any** of its rows has a code in that outcome (so it is counted once per outcome, never twice).
+
+```{r incidents}
+flags <- sapply(outcome_codes, function(cc) as.integer(inc$code %in% cc))
+flags <- cbind(flags, shootings = as.integer(inc$shooting %in% TRUE))
+flag_sum <- rowsum(flags, inc$INCIDENT_NUMBER)          # fast: rows summed per incident
+
+first_row <- inc[!duplicated(inc$INCIDENT_NUMBER),
+                 c("INCIDENT_NUMBER", "date", "hour", "time_known", "era",
+                   "heat_class", "in_core", "heat_zone")]
+incidents <- data.frame(INCIDENT_NUMBER = rownames(flag_sum), flag_sum > 0,
+                        check.names = FALSE) |>
+  dplyr::left_join(first_row, by = "INCIDENT_NUMBER")
+
+cat("Incidents:", nrow(incidents), "\n")
+outcomes <- c(names(outcome_codes), "shootings")
+
+incidents |>
+  dplyr::mutate(year = as.integer(format(date, "%Y"))) |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop") |>
+  knitr::kable(caption = "Incidents per year by outcome (check for breaks at 2019)")
+```
+
+## 4. Daily counts: citywide and by place
+
+Citywide counts use every incident (located or not). Place-specific counts use located incidents only.
+
+```{r daily-counts}
+all_days <- data.frame(date = seq(study_start, end_with_2026, by = "day"))
+
+count_daily <- function(df, group_name) {
+  d <- df |>
+    dplyr::group_by(date) |>
+    dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop")
+  d <- dplyr::left_join(all_days, d, by = "date")
+  d[outcomes] <- lapply(d[outcomes], function(x) ifelse(is.na(x), 0, x))
+  d$group <- group_name
+  d
+}
+
+inc_loc <- dplyr::filter(incidents, !is.na(heat_class))
+daily <- dplyr::bind_rows(
+  count_daily(incidents, "Citywide"),
+  count_daily(dplyr::filter(inc_loc, heat_class <= 3), "Heat class 1-3"),
+  count_daily(dplyr::filter(inc_loc, heat_class == 4), "Heat class 4"),
+  count_daily(dplyr::filter(inc_loc, heat_class == 5), "Heat class 5"),
+  count_daily(dplyr::filter(inc_loc, in_core == 1), "In heat-island core"),
+  count_daily(dplyr::filter(inc_loc, in_core == 0), "Outside core"),
+  lapply(1:5, function(z) count_daily(dplyr::filter(incidents, heat_zone == z),
+                                      paste("Heat zone", z))) |> dplyr::bind_rows(),
+  # Time of day (incidents with a known time only; same calendar date)
+  count_daily(dplyr::filter(incidents, time_known, hour >= 6 & hour <= 17), "Daytime (06-17)"),
+  count_daily(dplyr::filter(incidents, time_known, hour >= 18 | hour <= 5), "Night (18-05)"))
+
+cat("Share of incidents with a known time:", round(mean(incidents$time_known), 3), "\n")
+
+# Excluded reporting-gap days -> missing (rows kept so lags stay in order)
+daily[daily$date %in% excluded_days, outcomes] <- NA
+
+daily |>
+  dplyr::filter(date <= study_end) |>
+  dplyr::group_by(group) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), ~ round(mean(.x, na.rm = TRUE), 2)),
+                   .groups = "drop") |>
+  knitr::kable(caption = "Mean incidents per day, June 2015 – 2025")
+
+readr::write_csv(daily, file.path(out_dir, "daily_counts_by_group.csv"))
+```
+
+## 5. Weather, holidays, strata
+
+```{r covariates}
+nth_wday <- function(year, month, wday, n) {      # wday: 1 = Monday ... 7 = Sunday
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+yrs <- 2015:2026
+holidays <- do.call(c, lapply(yrs, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3),  nth_wday(y, 2, 1, 3),  nth_wday(y, 4, 1, 3),   # MLK, Presidents, Patriots
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1),  nth_wday(y, 10, 1, 2),  # Memorial, Labor, Columbus
+  nth_wday(y, 11, 4, 4))))                                              # Thanksgiving
+
+daily <- daily |>
+  dplyr::left_join(dplyr::select(wx, date, tmax_f, tmin_f, prcp_in), by = "date") |>
+  dplyr::mutate(year    = as.integer(format(date, "%Y")),
+                month   = as.integer(format(date, "%m")),
+                dow     = format(date, "%u"),
+                stratum = factor(paste(year, month, dow, sep = "-")),
+                holiday = as.integer(date %in% holidays),
+                era     = ifelse(year <= 2018, "2015-2018", "2019+"))
+
+# Optional: heat index and humidity from Logan hourly data (05b)
+has_hum <- file.exists(f_hum)
+if (has_hum) {
+  hum <- readr::read_csv(f_hum, col_types = readr::cols(date = "D", .default = "d"))
+  daily <- dplyr::left_join(daily, dplyr::select(hum, date, hi_max_f, dewpt_mean_f, rh_mean), by = "date")
+  cat("Heat index / humidity joined from 05b\n")
+} else cat("No humidity file yet (run 05b) - heat index checks are skipped\n")
+
+city <- dplyr::filter(daily, group == "Citywide", date <= study_end)
+cat("Days:", nrow(city), "| missing tmax:", sum(is.na(city$tmax_f)),
+    "| missing tmin:", sum(is.na(city$tmin_f)), "| missing prcp:", sum(is.na(city$prcp_in)), "\n")
+
+tq <- stats::quantile(city$tmax_f, c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+round(tq, 1)
+ref_temp <- unname(round(tq["50%"]))
+```
+
+Reference temperature for relative risks: the median daily maximum (`r ref_temp` °F). Results are also shown at the 75th, 90th, 95th and 99th percentiles and at 90 °F.
+
+## 6. Model functions
+
+```{r functions}
+# Fit one case-crossover DLNM. d must hold one group's consecutive days, in date order.
+fit_dlnm <- function(d, outcome, temp = "tmax_f", lag = max_lag,
+                     shape = c("ns", "lin"), holiday_adj = TRUE, months = 1:12,
+                     keep_days = NULL, adj = NULL) {
+  shape <- match.arg(shape)
+  d <- dplyr::arrange(d, date)
+  x <- d[[temp]]
+  argvar <- if (shape == "ns")
+    list(fun = "ns", knots = stats::quantile(x, c(0.10, 0.75, 0.90), na.rm = TRUE)) else
+    list(fun = "lin")
+  arglag <- if (lag >= 3) list(fun = "ns", knots = dlnm::logknots(lag, 2)) else list(fun = "integer")
+  cb <- dlnm::crossbasis(x, lag = lag, argvar = argvar, arglag = arglag)
+  y <- d[[outcome]]
+  y[!d$month %in% months] <- NA            # season restriction after building lags
+  if (!is.null(keep_days)) y[!keep_days(d)] <- NA   # e.g. weekends only (strata are weekday-specific)
+  # strata with no incidents carry no information in a conditional model
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE)
+  y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  rhs <- c("cb", "prcp_in", if (holiday_adj) "holiday", adj)
+  f <- stats::as.formula(paste("y ~", paste(rhs, collapse = " + ")))
+  mod <- gnm::gnm(f, eliminate = stratum, family = quasipoisson, data = d,
+                  na.action = "na.exclude")
+  list(cb = cb, mod = mod, d = d, y = y, x = x, n_days = sum(!is.na(y) & !is.na(x)),
+       mean_count = mean(y, na.rm = TRUE), lag = lag)
+}
+
+# Cumulative RR over all lags at chosen temperatures vs reference
+cum_rr <- function(fit, at = round(c(tq[-1], `90F` = 90)), cen = ref_temp) {
+  cb <- fit$cb; mod <- fit$mod
+  p <- dlnm::crosspred(cb, mod, at = sort(unique(unname(at))), cen = cen, cumul = TRUE)
+  k <- as.character(unname(at))            # match by value (crosspred sorts its output)
+  data.frame(at_label = names(at), temp_f = unname(at),
+             rr = p$allRRfit[k], lo = p$allRRlow[k], hi = p$allRRhigh[k],
+             log_rr = p$allfit[k], se = p$allse[k], row.names = NULL)
+}
+
+# Linear effect per +5 °F, cumulative over lags (for comparing groups)
+rr_per5 <- function(fit) {
+  cb <- fit$cb; mod <- fit$mod
+  p <- dlnm::crosspred(cb, mod, at = ref_temp + 5, cen = ref_temp, cumul = TRUE)
+  data.frame(rr = p$allRRfit, lo = p$allRRlow, hi = p$allRRhigh,
+             log_rr = p$allfit, se = p$allse)
+}
+
+# Lag-specific RR at one temperature
+lag_rr <- function(fit, at, cen = ref_temp) {
+  cb <- fit$cb; mod <- fit$mod
+  p <- dlnm::crosspred(cb, mod, at = at, cen = cen, bylag = 1)
+  data.frame(lag = 0:fit$lag, rr = as.numeric(p$matRRfit),
+             lo = as.numeric(p$matRRlow), hi = as.numeric(p$matRRhigh))
+}
+
+# Two-sided Wald p-value from the model's log RR and its standard error
+p_txt <- function(p) ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2)))
+pct <- function(r) paste0(
+  sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (r$rr - 1), 100 * (r$lo - 1), 100 * (r$hi - 1)),
+  ", ", p_txt(2 * pnorm(-abs(r$log_rr / r$se))))
+
+# Ratio of two independent cumulative effects (z test on the log scale), with 95% CI
+ratio_txt <- function(ra, rb) {
+  d <- ra$log_rr - rb$log_rr; s <- sqrt(ra$se^2 + rb$se^2)
+  data.frame(ratio_of_rr = sprintf("%.3f (%.3f to %.3f)", exp(d), exp(d - 1.96 * s), exp(d + 1.96 * s)),
+             p = signif(2 * pnorm(-abs(d / s)), 2))
+}
+```
+
+## 7. Main results: citywide, lags 0–3
+
+```{r main}
+main_fits <- lapply(setNames(outcomes, outcomes), function(o) fit_dlnm(city, o))
+
+main_tab <- dplyr::bind_rows(lapply(outcomes, function(o)
+  cbind(outcome = o, cum_rr(main_fits[[o]]))))
+main_tab |>
+  dplyr::mutate(outcome = outcome_labels[outcome],
+                change = pct(main_tab)) |>
+  dplyr::select(outcome, at_label, temp_f, change) |>
+  tidyr::pivot_wider(names_from = at_label, values_from = c(temp_f, change)) |>
+  knitr::kable(caption = paste0("Cumulative change over lags 0–3 vs a ", ref_temp,
+                                " °F day (95% CI), by percentile of daily max"))
+readr::write_csv(main_tab, file.path(out_dir, "main_cumulative_rr.csv"))
+
+data.frame(outcome = outcome_labels[outcomes],
+           days = sapply(main_fits, `[[`, "n_days"),
+           mean_per_day = round(sapply(main_fits, `[[`, "mean_count"), 2),
+           dispersion = round(sapply(main_fits, function(f) summary(f$mod)$dispersion), 2)) |>
+  knitr::kable(row.names = FALSE, caption = "Model checks (dispersion > 1 is handled by quasi-Poisson)")
+```
+
+### Temperature–response curves (cumulative over lags 0–3)
+
+```{r curves, fig.height = 8}
+curve_df <- dplyr::bind_rows(lapply(outcomes, function(o) {
+  cb <- main_fits[[o]]$cb; mod <- main_fits[[o]]$mod
+  p <- dlnm::crosspred(cb, mod, cen = ref_temp, by = 1, cumul = TRUE)
+  data.frame(outcome = outcome_labels[o], temp_f = as.numeric(names(p$allRRfit)),
+             rr = p$allRRfit, lo = p$allRRlow, hi = p$allRRhigh)
+}))
+readr::write_csv(curve_df, file.path(out_dir, "main_curve.csv"))   # for the website (07)
+ggplot(curve_df, aes(temp_f, rr)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_ribbon(aes(ymin = lo, ymax = hi), fill = "#fc9272", alpha = 0.4) +
+  geom_line(colour = "#cb181d") +
+  facet_wrap(~ outcome, scales = "free_y") +
+  labs(x = "Daily maximum temperature at Logan (°F)",
+       y = paste0("Relative risk vs ", ref_temp, " °F (lags 0–3)")) +
+  theme_minimal()
+```
+
+### Which days carry the effect (lag-specific, at the 95th percentile)
+
+```{r lags, fig.height = 6}
+lag_df <- dplyr::bind_rows(lapply(outcomes, function(o)
+  cbind(outcome = outcome_labels[o], lag_rr(main_fits[[o]], at = unname(round(tq["95%"]))))))
+ggplot(lag_df, aes(lag, rr)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(ymin = lo, ymax = hi), colour = "#cb181d") +
+  facet_wrap(~ outcome, scales = "free_y") +
+  labs(x = "Days after the hot day", y = paste0("RR at ", round(tq["95%"]), " °F vs ", ref_temp, " °F")) +
+  theme_minimal()
+readr::write_csv(lag_df, file.path(out_dir, "main_lag_rr.csv"))
+```
+
+## 8. Displacement check: lags 0–7
+
+If a hot-day rise is followed by a dip (incidents moved earlier, not added), the cumulative effect over 0–7 days is smaller than over 0–3 days.
+
+```{r displacement}
+long_fits <- lapply(setNames(outcomes, outcomes), function(o) fit_dlnm(city, o, lag = max_lag_long))
+at95 <- c(p95 = unname(round(tq["95%"])))
+disp <- dplyr::bind_rows(lapply(outcomes, function(o) data.frame(
+  outcome = outcome_labels[o],
+  lags_0_3 = pct(cum_rr(main_fits[[o]], at = at95)),
+  lags_0_7 = pct(cum_rr(long_fits[[o]], at = at95)))))
+knitr::kable(disp, caption = paste0("Cumulative change at ", at95, " °F vs ", ref_temp, " °F"))
+
+lag7_df <- dplyr::bind_rows(lapply(outcomes, function(o)
+  cbind(outcome = outcome_labels[o], lag_rr(long_fits[[o]], at = unname(at95)))))
+ggplot(lag7_df, aes(lag, rr)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(ymin = lo, ymax = hi), colour = "#08519c") +
+  facet_wrap(~ outcome, scales = "free_y") +
+  labs(x = "Days after the hot day", y = "Lag-specific RR (lags 0–7)") +
+  theme_minimal()
+```
+
+## 9. Is the effect stronger in hotter places?
+
+Linear temperature effect (per +5 °F, cumulative over lags 0–3) fitted separately for incidents in each place. The difference between two places is tested on the log scale (z test).
+
+```{r modification}
+groups <- setdiff(unique(daily$group), "Citywide")
+mod_tab <- dplyr::bind_rows(lapply(outcomes, function(o) dplyr::bind_rows(lapply(groups, function(g) {
+  d <- dplyr::filter(daily, group == g, date <= study_end)
+  if (mean(d[[o]], na.rm = TRUE) < 0.2) return(NULL)   # too rare in this place
+  r <- tryCatch(rr_per5(fit_dlnm(d, o, shape = "lin")), error = function(e) NULL)
+  if (is.null(r)) return(NULL)
+  cbind(outcome = o, group = g, mean_per_day = round(mean(d[[o]], na.rm = TRUE), 2), r)
+}))))
+
+mod_tab |>
+  dplyr::mutate(outcome = outcome_labels[outcome], change_per_5F = pct(mod_tab)) |>
+  dplyr::select(outcome, group, mean_per_day, change_per_5F) |>
+  knitr::kable(caption = "Change per +5 °F (lags 0–3), by where incidents happened")
+readr::write_csv(mod_tab, file.path(out_dir, "effect_modification_per5F.csv"))
+
+compare <- function(a, b) {
+  dplyr::bind_rows(lapply(outcomes, function(o) {
+    ra <- dplyr::filter(mod_tab, outcome == o, group == a)
+    rb <- dplyr::filter(mod_tab, outcome == o, group == b)
+    if (nrow(ra) == 0 || nrow(rb) == 0) return(NULL)
+    data.frame(outcome = outcome_labels[o], comparison = paste(a, "vs", b),
+               change_first = pct(ra), change_second = pct(rb), ratio_txt(ra, rb))
+  }))
+}
+dplyr::bind_rows(compare("Heat class 5", "Heat class 1-3"),
+                 compare("In heat-island core", "Outside core"),
+                 compare("Heat zone 5", "Heat zone 1")) |>
+  knitr::kable(caption = "Ratio > 1 = stronger hot-day effect in the hotter place")
+```
+
+## 9b. Time of day and day of week
+
+Following Xu et al. (2020): linear effect per +5 °F (lags 0–3) for incidents in the daytime (06:00–17:59) vs at night (18:00–05:59, same calendar date), and on weekdays vs weekends. Time-of-day groups use only incidents with a known time (not stamped exactly 00:00). Weekday/weekend models keep only those days; the strata are already weekday-specific, so this is a clean split.
+
+```{r timing}
+wkday <- function(d) d$dow %in% as.character(1:5)
+wkend <- function(d) d$dow %in% c("6", "7")
+timing_specs <- list(
+  "Daytime (06-17)"  = list(g = "Daytime (06-17)"),
+  "Night (18-05)"    = list(g = "Night (18-05)"),
+  "Weekdays"         = list(g = "Citywide", keep = wkday),
+  "Weekends"         = list(g = "Citywide", keep = wkend),
+  "Weekday daytime"  = list(g = "Daytime (06-17)", keep = wkday),
+  "Weekday night"    = list(g = "Night (18-05)",   keep = wkday),
+  "Weekend daytime"  = list(g = "Daytime (06-17)", keep = wkend),
+  "Weekend night"    = list(g = "Night (18-05)",   keep = wkend))
+
+timing_tab <- dplyr::bind_rows(lapply(names(timing_specs), function(s) {
+  sp <- timing_specs[[s]]
+  d  <- dplyr::filter(daily, group == sp$g, date <= study_end)
+  dplyr::bind_rows(lapply(outcomes, function(o) {
+    r <- tryCatch(rr_per5(fit_dlnm(d, o, shape = "lin", keep_days = sp$keep)),
+                  error = function(e) NULL)
+    if (is.null(r)) return(NULL)
+    cbind(subset = s, outcome = o, r)
+  }))
+}))
+timing_tab |>
+  dplyr::mutate(outcome = outcome_labels[outcome], change = pct(timing_tab)) |>
+  dplyr::select(subset, outcome, change) |>
+  tidyr::pivot_wider(names_from = outcome, values_from = change) |>
+  knitr::kable(caption = "Change per +5 °F (lags 0–3), by time of day and day of week")
+readr::write_csv(timing_tab, file.path(out_dir, "timing_per5F.csv"))
+
+compare_timing <- function(a, b) dplyr::bind_rows(lapply(outcomes, function(o) {
+  ra <- dplyr::filter(timing_tab, outcome == o, subset == a)
+  rb <- dplyr::filter(timing_tab, outcome == o, subset == b)
+  if (nrow(ra) == 0 || nrow(rb) == 0) return(NULL)
+  data.frame(outcome = outcome_labels[o], comparison = paste(a, "vs", b),
+             change_first = pct(ra), change_second = pct(rb), ratio_txt(ra, rb))
+}))
+dplyr::bind_rows(compare_timing("Night (18-05)", "Daytime (06-17)"),
+                 compare_timing("Weekends", "Weekdays"),
+                 compare_timing("Weekday night", "Weekday daytime"),
+                 compare_timing("Weekend night", "Weekend daytime")) |>
+  knitr::kable(caption = "Ratio > 1 = stronger effect in the first group")
+```
+
+## 10. Sensitivity checks
+
+All as change per +5 °F, cumulative over lags 0–3 (linear), citywide, so the rows are directly comparable with the first row.
+
+```{r sensitivity}
+city26 <- dplyr::filter(daily, group == "Citywide", date <= end_with_2026)
+city_no2020 <- city
+city_no2020[city_no2020$year == 2020, outcomes] <- NA
+
+sens_specs <- list(
+  "Main (linear, lags 0–3)"        = list(d = city),
+  "Excluding 2020"                 = list(d = city_no2020),
+  "Warm season only (May–Sep)"     = list(d = city, months = warm_months),
+  "Daily minimum instead of max"   = list(d = city, temp = "tmin_f"),
+  "Lags 0–7"                       = list(d = city, lag = max_lag_long),
+  "Including 2026"                 = list(d = city26),
+  "No holiday adjustment"          = list(d = city, holiday_adj = FALSE),
+  "2015–2018 record system only"   = list(d = dplyr::mutate(city, dplyr::across(dplyr::all_of(outcomes),
+                                                ~ ifelse(year <= 2018, .x, NA)))),
+  "2019–2025 record system only"   = list(d = dplyr::mutate(city, dplyr::across(dplyr::all_of(outcomes),
+                                                ~ ifelse(year >= 2019, .x, NA)))))
+if (has_hum) sens_specs <- c(sens_specs, list(
+  "Daily max heat index instead of max temp" = list(d = city, temp = "hi_max_f"),
+  "Max temp, adjusted for mean dew point"    = list(d = city, adj = "dewpt_mean_f")))
+
+sens <- dplyr::bind_rows(lapply(names(sens_specs), function(s) dplyr::bind_rows(lapply(outcomes, function(o) {
+  sp <- sens_specs[[s]]
+  r <- tryCatch(rr_per5(fit_dlnm(sp$d, o, shape = "lin",
+                                 temp = if (is.null(sp$temp)) "tmax_f" else sp$temp,
+                                 lag  = if (is.null(sp$lag)) max_lag else sp$lag,
+                                 holiday_adj = if (is.null(sp$holiday_adj)) TRUE else sp$holiday_adj,
+                                 months = if (is.null(sp$months)) 1:12 else sp$months,
+                                 adj = sp$adj)),
+                error = function(e) NULL)
+  if (is.null(r)) return(NULL)
+  cbind(check = s, outcome = o, r)
+}))))
+
+sens |>
+  dplyr::mutate(outcome = outcome_labels[outcome], change = pct(sens)) |>
+  dplyr::select(check, outcome, change) |>
+  tidyr::pivot_wider(names_from = outcome, values_from = change) |>
+  knitr::kable(caption = "Change per +5 °F (95% CI)")
+readr::write_csv(sens, file.path(out_dir, "sensitivity_per5F.csv"))
+```
+
+### Year by year
+
+```{r by-year, fig.height = 7}
+yr_tab <- dplyr::bind_rows(lapply(2015:2025, function(y) dplyr::bind_rows(lapply(outcomes, function(o) {
+  d <- dplyr::mutate(city, dplyr::across(dplyr::all_of(outcomes), ~ ifelse(year == y, .x, NA)))
+  r <- tryCatch(rr_per5(fit_dlnm(d, o, shape = "lin")), error = function(e) NULL)
+  if (is.null(r)) return(NULL)
+  cbind(year = y, outcome = outcome_labels[o], r)
+}))))
+ggplot(yr_tab, aes(year, rr)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(ymin = lo, ymax = hi), colour = "#cb181d", size = 0.3) +
+  facet_wrap(~ outcome, scales = "free_y") +
+  scale_x_continuous(breaks = seq(2015, 2025, 2)) +
+  labs(x = NULL, y = "RR per +5 °F (lags 0–3)") +
+  theme_minimal()
+readr::write_csv(yr_tab, file.path(out_dir, "by_year_per5F.csv"))
+```
+
+## 10b. Incidents attributable to warm days
+
+How many incidents can be attributed to days warmer than the median daily maximum (`r ref_temp` °F), following Gasparrini & Leone (2014) as used by Xu et al. (2020) and Lyons et al. (2022). For each day, the cumulative relative risk of that day's temperature (main model, lags 0–3) is applied to the incidents over that day and the next 3 days ("forward" perspective). The total is split into **moderate warmth** (median to 90th percentile, up to `r round(tq["90%"])` °F) and **extreme heat** (above the 90th percentile). 95% intervals from 1,000 simulations of the model coefficients.
+
+```{r attributable}
+attrib <- function(fit, nsim = 1000, cen = ref_temp, p90 = unname(tq["90%"])) {
+  y <- fit$y; x <- fit$x; L <- fit$lag; n <- length(y)
+  ymat <- sapply(0:L, function(l) c(y[(1 + l):n], rep(NA, l)))
+  ybar <- rowMeans(ymat, na.rm = TRUE)                 # mean count on day t .. t+L
+  use  <- !is.na(x) & x > cen & is.finite(ybar)
+  temps <- round(x[use], 1); ut <- sort(unique(temps)); key <- as.character(temps)
+  cb <- fit$cb; mod <- fit$mod
+  k <- grep("^cb", names(coef(mod)))
+  b <- coef(mod)[k]; V <- vcov(mod)[k, k]
+  an_parts <- function(coefs) {
+    p  <- dlnm::crosspred(cb, coef = coefs, vcov = V, model.link = "log", at = ut, cen = cen)
+    an <- (1 - exp(-p$allfit[key])) * ybar[use]
+    c(total = sum(an), moderate = sum(an[temps <= p90]), extreme = sum(an[temps > p90]))
+  }
+  est  <- an_parts(b)
+  sims <- t(sapply(seq_len(nsim), function(i) an_parts(MASS::mvrnorm(1, b, V))))
+  total_n <- sum(y, na.rm = TRUE)
+  data.frame(part = names(est), an = est,
+             an_lo = apply(sims, 2, quantile, 0.025), an_hi = apply(sims, 2, quantile, 0.975),
+             total_incidents = total_n, row.names = NULL) |>
+    dplyr::mutate(af = 100 * an / total_n, af_lo = 100 * an_lo / total_n, af_hi = 100 * an_hi / total_n)
+}
+
+set.seed(2027)
+attr_tab <- dplyr::bind_rows(lapply(outcomes, function(o)
+  cbind(outcome = o, attrib(main_fits[[o]]))))
+n_years <- as.numeric(study_end - study_start + 1) / 365.25
+
+attr_tab |>
+  dplyr::mutate(outcome = outcome_labels[outcome],
+                incidents = sprintf("%.0f (%.0f to %.0f)", an, an_lo, an_hi),
+                per_year  = round(an / n_years),
+                percent   = sprintf("%.1f%% (%.1f to %.1f)", af, af_lo, af_hi)) |>
+  dplyr::select(outcome, part, total_incidents, incidents, per_year, percent) |>
+  knitr::kable(caption = paste0("Incidents attributable to days warmer than ", ref_temp,
+                                " °F, June 2015 – 2025 (95% CI)"))
+readr::write_csv(attr_tab, file.path(out_dir, "attributable_warm_days.csv"))
+```
+
+## 11. Outputs
+
+```{r outputs}
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

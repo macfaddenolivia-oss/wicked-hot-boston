@@ -1,0 +1,332 @@
+---
+title: "06h – Does heat hit harder in more disadvantaged neighbourhoods?"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Purpose
+
+The daily models already control for neighbourhood socioeconomic status
+(SES) as a **confounder**: each tract is compared with itself in the
+same month and on the same weekday, so stable tract traits cancel out.
+This script treats SES as an **effect modifier**: is the effect of a
+warmer day stronger in more disadvantaged tracts?
+
+Tract measures (2020 tracts, ACS 5-year from `03`), each per 1 SD across
+the analysis tracts and pointed so that **higher = more disadvantaged**:
+
+- **Lower income**: log median household income, sign reversed
+- **Poverty**: % of residents below the poverty line
+- **Renters**: % of households renting
+- **Vulnerability count**: number of key measures (from `03`) on which
+  the tract is in Boston's top fifth
+
+Two models for each measure:
+
+1.  **Alone**: heat × SES measure
+2.  **Adjusted**: heat × SES measure + heat × UHII + heat × job
+    density + heat × residential density (from `04c`), to separate
+    disadvantage from heat-island status and land use
+
+Plus the heat effect within each **poverty quintile**, for a
+plain-language picture (and the website).
+
+**Pre-specified main test:** aggravated assault, daily maximum all year,
+poverty alone. Everything else is secondary (many tests; expect \~1 in
+20 at p \< 0.05 by chance).
+
+Exposures: daily maximum (all year) and daily minimum (May–September,
+for warm nights), each as the mean over the day and the 3 days before,
+per +5 °F (cumulative lag 0–3 effect of a sustained +5 °F). Same tract ×
+day case-crossover model as `04c` Part 2: strata tract × year × month ×
+weekday, adjusted for rain and holidays, standard errors clustered by
+date.
+
+The monthly BARI 911 models are not repeated: SES is available for 2020
+tracts only, and the 911 data before 2023 use 2010 tracts.
+
+Inputs are read only. Outputs to `data/clean/daily/ses_modification/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+f_z20   <- "data/clean/zones/tract_zones_vulnerability_2020.csv"   # from 03
+f_lu    <- "data/clean/landuse/tract_landuse_2020.csv"             # from 04c
+f_inc   <- "data/clean/crime/incidents_std.csv.gz"                 # from 06a
+f_wx    <- "data/clean/weather/logan_daily.csv"                    # from 05
+out_dir <- "data/clean/daily/ses_modification"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+study_start <- as.Date("2015-06-15"); study_end <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"), seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+
+ses_labels <- c(lower_income = "Lower income", poverty = "Poverty",
+                renters = "Renters", vuln = "Vulnerability count")
+stopifnot(file.exists(f_z20), file.exists(f_lu))
+```
+
+## 1. Tract SES measures
+
+```{r ses}
+std <- function(x) (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+
+z <- readr::read_csv(f_z20, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |>
+  dplyr::select(GEOID, med_income, pct_poverty, pct_renters, vuln_count)
+lu <- readr::read_csv(f_lu, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, uhii_mean, heat_zone, z_uhii, z_jobs, z_pop, job_density, pop_density)
+
+tc <- dplyr::inner_join(lu, z, by = "GEOID") |>
+  dplyr::mutate(z_lower_income = -std(log(med_income)),
+                z_poverty      = std(pct_poverty),
+                z_renters      = std(pct_renters),
+                z_vuln         = std(vuln_count),
+                pov_q          = dplyr::ntile(pct_poverty, 5))
+
+cat("Tracts:", nrow(tc), "\n")
+data.frame(measure = c("med_income", "pct_poverty", "pct_renters", "vuln_count"),
+           missing = sapply(c("med_income", "pct_poverty", "pct_renters", "vuln_count"),
+                            function(v) sum(is.na(tc[[v]])))) |>
+  knitr::kable(row.names = FALSE, caption = "Tracts with a missing value (left out of that measure's models)")
+```
+
+```{r ses-profile}
+tc |>
+  dplyr::filter(!is.na(pov_q)) |>
+  dplyr::group_by(poverty_quintile = pov_q) |>
+  dplyr::summarise(tracts = dplyr::n(),
+                   poverty_pct = sprintf("%.0f–%.0f", min(pct_poverty), max(pct_poverty)),
+                   median_income = round(median(med_income, na.rm = TRUE), -3),
+                   mean_uhii_F = round(mean(uhii_mean), 2),
+                   share_heat_zone_4_5 = round(mean(heat_zone >= 4), 2),
+                   .groups = "drop") |>
+  knitr::kable(caption = "Poverty quintiles (1 = lowest poverty, 5 = highest)")
+
+cm <- tc |>
+  dplyr::transmute(UHII = uhii_mean, jobs = log1p(job_density), residents = log1p(pop_density),
+                   lower_income = -log(med_income), poverty = pct_poverty,
+                   renters = pct_renters, vuln = vuln_count)
+round(cor(cm, method = "spearman", use = "pairwise.complete.obs"), 2) |>
+  knitr::kable(caption = "Spearman correlations across tracts")
+```
+
+If an SES measure correlates above about 0.8 with UHII or a land-use
+measure, the adjusted model cannot separate them well; wide confidence
+intervals will show this.
+
+## 2. Tract × day data
+
+Same construction as `04c` Part 2.
+
+```{r data}
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, date, code, shooting, GEOID),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), code = as.integer(code), shooting = shooting == "TRUE") |>
+  dplyr::filter(date >= study_start, date <= study_end, GEOID %in% tc$GEOID)
+codes <- list(agg_assault = 400:432, simple_assault = 800:802, robbery = 300:381,
+              disorder = 2400:2405, vandalism = 1400:1402, threats = 2647)
+outcomes <- c(names(codes), "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+fl <- sapply(codes, function(cc) as.integer(inc$code %in% cc))
+fl <- cbind(fl, shootings = as.integer(inc$shooting %in% TRUE))
+fs <- rowsum(fl, inc$INCIDENT_NUMBER) > 0
+first <- inc[!duplicated(inc$INCIDENT_NUMBER), c("INCIDENT_NUMBER", "date", "GEOID")]
+one <- data.frame(INCIDENT_NUMBER = rownames(fs), fs * 1L, check.names = FALSE) |>
+  dplyr::left_join(first, by = "INCIDENT_NUMBER")
+counts <- one |> dplyr::group_by(GEOID, date) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop")
+
+grid <- tidyr::expand_grid(GEOID = tc$GEOID, date = seq(study_start, study_end, by = "day"))
+td <- dplyr::left_join(grid, counts, by = c("GEOID", "date"))
+td[outcomes] <- lapply(td[outcomes], function(x) ifelse(is.na(x), 0L, x))
+td <- dplyr::filter(td, !date %in% excluded_days)
+
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |> dplyr::arrange(date) |>
+  dplyr::mutate(tmax5_ma03 = (tmax_f + dplyr::lag(tmax_f, 1) + dplyr::lag(tmax_f, 2) + dplyr::lag(tmax_f, 3)) / 4 / 5,
+                tmin5_ma03 = (tmin_f + dplyr::lag(tmin_f, 1) + dplyr::lag(tmin_f, 2) + dplyr::lag(tmin_f, 3)) / 4 / 5)
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+td <- td |>
+  dplyr::left_join(dplyr::select(wx, date, tmax5_ma03, tmin5_ma03, prcp_in), by = "date") |>
+  dplyr::left_join(dplyr::select(tc, GEOID, z_uhii, z_jobs, z_pop, z_lower_income,
+                                 z_poverty, z_renters, z_vuln, pov_q), by = "GEOID") |>
+  dplyr::mutate(month = as.integer(format(date, "%m")),
+                stratum = paste(GEOID, format(date, "%Y"), month, format(date, "%u"), sep = "-"),
+                holiday = as.integer(date %in% holidays))
+cat("Tract-days:", nrow(td), "| tracts:", dplyr::n_distinct(td$GEOID), "\n")
+```
+
+## 3. Models
+
+About 130 models on \~730,000 tract-days; expect 15–30 minutes.
+
+```{r models}
+specs <- list("Daily max, all year" = list(x = "tmax5_ma03", months = 1:12),
+              "Daily min, May–Sep"  = list(x = "tmin5_ma03", months = 5:9))
+
+fit <- function(dd, rhs) tryCatch(
+  fixest::fepois(stats::as.formula(paste("y ~", rhs, "+ prcp_in + holiday | stratum")),
+                 dd, cluster = ~ date, notes = FALSE),
+  error = function(e) NULL)
+est <- function(m, term) {
+  b <- coef(m)[[term]]; se <- sqrt(vcov(m)[term, term])
+  c(rr = exp(b), lo = exp(b - 1.96 * se), hi = exp(b + 1.96 * se), p = 2 * pnorm(-abs(b / se)))
+}
+
+mod_rows <- list(); q_rows <- list()
+for (s in names(specs)) for (o in outcomes) {
+  dd <- dplyr::filter(td, month %in% specs[[s]]$months)
+  dd$y <- dd[[o]]; dd$x <- dd[[specs[[s]]$x]]
+
+  for (v in names(ses_labels)) {
+    zv <- paste0("z_", v)
+    m1 <- fit(dd, paste0("x + x:", zv))
+    m2 <- fit(dd, paste0("x + x:", zv, " + x:z_uhii + x:z_jobs + x:z_pop"))
+    if (!is.null(m1)) mod_rows[[length(mod_rows) + 1]] <- data.frame(
+      exposure = s, outcome = outcome_labels[[o]], modifier = ses_labels[[v]], model = "Alone",
+      term = "SES", t(est(m1, paste0("x:", zv))))
+    if (!is.null(m2)) {
+      mod_rows[[length(mod_rows) + 1]] <- data.frame(
+        exposure = s, outcome = outcome_labels[[o]], modifier = ses_labels[[v]], model = "Adjusted",
+        term = "SES", t(est(m2, paste0("x:", zv))))
+      mod_rows[[length(mod_rows) + 1]] <- data.frame(
+        exposure = s, outcome = outcome_labels[[o]], modifier = ses_labels[[v]], model = "Adjusted",
+        term = "UHII", t(est(m2, "x:z_uhii")))
+    }
+  }
+
+  mq <- fit(dd, "x:factor(pov_q)")
+  if (!is.null(mq)) for (q in 1:5) q_rows[[length(q_rows) + 1]] <- data.frame(
+    exposure = s, outcome = outcome_labels[[o]], poverty_quintile = q,
+    t(est(mq, paste0("x:factor(pov_q)", q))))
+}
+mods <- dplyr::bind_rows(mod_rows)
+quint <- dplyr::bind_rows(q_rows)
+readr::write_csv(mods, file.path(out_dir, "ses_effect_modification.csv"))
+readr::write_csv(quint, file.path(out_dir, "heat_effect_by_poverty_quintile.csv"))
+```
+
+## 4. Pre-specified main test
+
+```{r main-test}
+mods |>
+  dplyr::filter(exposure == "Daily max, all year", outcome == "Aggravated assault",
+                modifier == "Poverty", term == "SES") |>
+  dplyr::mutate(ratio = sprintf("%.3f (%.3f to %.3f)", rr, lo, hi), p = signif(p, 2)) |>
+  dplyr::select(model, ratio, p) |>
+  knitr::kable(caption = "Aggravated assault: change in the heat effect per 1 SD higher poverty")
+```
+
+## 5. All results
+
+Ratio per 1 SD more disadvantaged. Ratio \> 1 = the heat effect is
+stronger in more disadvantaged tracts. "Adjusted" also allows the heat
+effect to vary by UHII, job density and residential density.
+
+```{r results, results = "asis"}
+fmt <- function(rr, lo, hi, p) sprintf("%.3f (%.3f–%.3f)%s", rr, lo, hi,
+                                       ifelse(p < 0.05, " *", ""))
+for (s in names(specs)) {
+  mods |>
+    dplyr::filter(exposure == s, term == "SES") |>
+    dplyr::mutate(cell = fmt(rr, lo, hi, p), col = paste(modifier, "–", model)) |>
+    dplyr::select(outcome, col, cell) |>
+    tidyr::pivot_wider(names_from = col, values_from = cell) |>
+    knitr::kable(caption = paste0(s, ": ratio per 1 SD more disadvantaged (* p < 0.05)")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+UHII ratio after adjusting for each SES measure and land use (does the
+heat-island signal survive once disadvantage is accounted for?):
+
+```{r uhii-adj, results = "asis"}
+for (s in names(specs)) {
+  mods |>
+    dplyr::filter(exposure == s, term == "UHII") |>
+    dplyr::mutate(cell = fmt(rr, lo, hi, p)) |>
+    dplyr::select(outcome, modifier, cell) |>
+    tidyr::pivot_wider(names_from = modifier, values_from = cell) |>
+    knitr::kable(caption = paste0(s, ": UHII ratio, adjusted for land use and the SES measure named in each column")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+```{r count-sig}
+mods |>
+  dplyr::filter(term == "SES") |>
+  dplyr::group_by(model) |>
+  dplyr::summarise(tests = dplyr::n(), p_below_0.05 = sum(p < 0.05),
+                   ratio_above_1 = sum(rr > 1), expected_by_chance = round(0.05 * dplyr::n(), 1),
+                   .groups = "drop") |>
+  knitr::kable(caption = "How many SES tests reach p < 0.05")
+```
+
+## 6. Heat effect by poverty quintile
+
+```{r quintile-plot, fig.height = 7}
+ggplot(quint, aes(factor(poverty_quintile), 100 * (rr - 1))) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_pointrange(aes(ymin = 100 * (lo - 1), ymax = 100 * (hi - 1)), colour = "#a50f15", size = 0.25) +
+  facet_grid(exposure ~ outcome, scales = "free_y") +
+  labs(x = "Poverty quintile (1 = lowest, 5 = highest)",
+       y = "Change per +5 °F (%, lags 0–3)") +
+  theme_minimal(base_size = 9)
+```
+
+```{r quintile-table, results = "asis"}
+for (s in names(specs)) {
+  quint |>
+    dplyr::filter(exposure == s) |>
+    dplyr::mutate(cell = sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1))) |>
+    dplyr::select(outcome, poverty_quintile, cell) |>
+    tidyr::pivot_wider(names_from = poverty_quintile, values_from = cell, names_prefix = "Q") |>
+    knitr::kable(caption = paste0(s, ": change per +5 °F by poverty quintile")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+**Reading the results:** a ratio near 1 for every measure means warm
+days raise incidents by a similar percentage in poorer and wealthier
+tracts. Because poorer tracts have higher baseline rates, the same
+percentage still means more extra incidents there. A ratio above 1 that
+holds after adjustment would mean disadvantage itself makes the heat
+response stronger.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

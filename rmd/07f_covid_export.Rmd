@@ -1,0 +1,33 @@
+---
+title: "07f – Export the COVID-19 sensitivity results for the website"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+Copies the results of `10_covid_sensitivity` into `data/site/` for the website. Nothing is recalculated: the values are written as they are, with readable labels. Run after `10`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r export}
+f_in    <- "data/clean/daily/covid_sensitivity/covid_sensitivity_summary.csv"
+out_dir <- "data/site"
+stopifnot(file.exists(f_in), dir.exists(out_dir))
+
+x <- readr::read_csv(f_in, show_col_types = FALSE)
+
+window_key <- c("Main (all days)" = "main", "Excluding 2020" = "excl_2020",
+                "Excluding pandemic period" = "excl_pandemic")
+x <- x |>
+  dplyr::mutate(window_key = window_key[window],
+                scale = ifelse(grepl("Q5", analysis), "difference", "ratio"))
+stopifnot(!any(is.na(x$window_key)))
+
+readr::write_csv(x, file.path(out_dir, "covid_sensitivity.csv"))
+knitr::kable(x, digits = 4, caption = "Written to data/site/covid_sensitivity.csv")
+```
+
+The pandemic period in these results: March 10, 2020 to June 15, 2021 (set in `10_covid_sensitivity.Rmd`).

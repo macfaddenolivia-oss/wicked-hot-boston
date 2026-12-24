@@ -1,0 +1,241 @@
+---
+title: "06g – Heat effects with each tract's own daily temperature (PRISM)"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Questions
+
+1.  **Citywide effect, measured where incidents happen.** Does the heat effect change when each tract gets its own daily PRISM temperature instead of Logan's?
+2.  **Do tracts with hotter nights respond more?** `05c` showed that PRISM daytime highs peak inland while night-time lows are highest in the heat islands. If heat islands matter, the effect of a warm day/night should be stronger in tracts whose **summer nights** are typically warmer. Tracts' typical summer **daytime** heat and the heat-island index (UHII) are tested the same way, with and without land use (`04c`) where available.
+
+**Design:** police incidents per tract per day (2020 analysis tracts), June 15, 2015 – December 31, 2025, excluding the 2024 reporting-gap days. Case-crossover strata: tract × year × month × weekday (conditional Poisson via `fixest::fepois`), adjusted for precipitation (Logan) and holidays; standard errors clustered by date. Exposure per +5 °F at lags 0–3 (cumulative), or 0/1 hot days and hot nights in May–September.
+
+Inputs only read. Outputs to `data/clean/daily/tract_prism/`. These are large models (about 650,000 tract-days); expect 20–40 minutes.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+study_start <- as.Date("2015-06-15"); study_end <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"), seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+summer <- 5:9
+
+f_inc   <- "data/clean/crime/incidents_std.csv.gz"
+f_prism <- "data/clean/weather/prism_tract_daily.csv"
+f_logan <- "data/clean/weather/logan_daily.csv"
+f_zones <- "data/clean/zones/tract_zones_vulnerability_2020.csv"
+f_lu    <- "data/clean/landuse/tract_landuse_2020.csv"            # from 04c (optional)
+out_dir <- "data/clean/daily/tract_prism"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+codes <- list(agg_assault = 400:432, simple_assault = 800:802, robbery = 300:381,
+              disorder = 2400:2405, vandalism = 1400:1402, threats = 2647)
+outcomes <- c(names(codes), "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+```
+
+## 1. Tract × day incident counts
+
+```{r counts}
+pr <- readr::read_csv(f_prism, col_types = readr::cols(GEOID = "c", date = "D", .default = "d"))
+tracts <- sort(unique(pr$GEOID))
+
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, date, code, shooting, GEOID),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), code = as.integer(code), shooting = shooting == "TRUE") |>
+  dplyr::filter(date >= study_start, date <= study_end, GEOID %in% tracts)
+fl <- sapply(codes, function(cc) as.integer(inc$code %in% cc))
+fl <- cbind(fl, shootings = as.integer(inc$shooting %in% TRUE))
+fs <- rowsum(fl, inc$INCIDENT_NUMBER) > 0
+first <- inc[!duplicated(inc$INCIDENT_NUMBER), c("INCIDENT_NUMBER", "date", "GEOID")]
+counts <- data.frame(INCIDENT_NUMBER = rownames(fs), fs * 1L, check.names = FALSE) |>
+  dplyr::left_join(first, by = "INCIDENT_NUMBER") |>
+  dplyr::group_by(GEOID, date) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop")
+cat("Tracts:", length(tracts), "| incidents:", nrow(fs), "\n")
+```
+
+## 2. Exposures (tract-specific and Logan), lags 0–3
+
+```{r exposures}
+logan <- readr::read_csv(f_logan, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::select(date, tmax_logan = tmax_f, tmin_logan = tmin_f, prcp_in)
+
+td <- pr |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |>
+  dplyr::select(GEOID, date, tmax_f, tmin_f) |>
+  dplyr::left_join(logan, by = "date") |>
+  dplyr::arrange(GEOID, date) |>
+  dplyr::group_by(GEOID) |>
+  dplyr::mutate(
+    hot_day   = as.integer(tmax_f >= 90),  hot_night   = as.integer(tmin_f >= 70),
+    hot_day_l = as.integer(tmax_logan >= 90), hot_night_l = as.integer(tmin_logan >= 70),
+    dplyr::across(c(tmax_f, tmin_f, tmax_logan, tmin_logan, hot_day, hot_night, hot_day_l, hot_night_l),
+                  list(l0 = ~ .x, l1 = ~ dplyr::lag(.x, 1), l2 = ~ dplyr::lag(.x, 2), l3 = ~ dplyr::lag(.x, 3)))) |>
+  dplyr::ungroup() |>
+  dplyr::filter(date >= study_start, !date %in% excluded_days) |>
+  dplyr::left_join(counts, by = c("GEOID", "date"))
+td[outcomes] <- lapply(td[outcomes], function(x) ifelse(is.na(x), 0L, x))
+
+# temperatures per 5 °F
+for (v in grep("^(tmax|tmin)_.*_l[0-3]$", names(td), value = TRUE)) td[[v]] <- td[[v]] / 5
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+td <- dplyr::mutate(td, month = as.integer(format(date, "%m")),
+                    stratum = paste(GEOID, format(date, "%Y"), month, format(date, "%u"), sep = "-"),
+                    holiday = as.integer(date %in% holidays))
+cat("Tract-days:", nrow(td), "\n")
+```
+
+## 3. Question 1 – Tract-specific vs Logan temperature
+
+Same tract × day data, two exposures: each tract's own PRISM temperature, or Logan's. Cumulative change over lags 0–3.
+
+```{r q1}
+fit_cum <- function(d, outcome, base, months) {
+  d <- dplyr::filter(d, month %in% months); d$y <- d[[outcome]]
+  lv <- paste0(base, "_l", 0:3)
+  m <- fixest::fepois(stats::as.formula(paste("y ~", paste(c(lv, "prcp_in", "holiday"), collapse = " + "),
+                                              "| stratum")), d, cluster = ~ date, notes = FALSE)
+  b <- coef(m); V <- vcov(m); w <- as.numeric(names(b) %in% lv)
+  est <- sum(b * w); se <- sqrt(as.numeric(t(w) %*% V %*% w))
+  data.frame(rr = exp(est), lo = exp(est - 1.96 * se), hi = exp(est + 1.96 * se),
+             p = 2 * pnorm(-abs(est / se)))   # two-sided Wald p
+}
+q1_specs <- list(
+  "Per +5 °F daily max, all year" = list(prism = "tmax_f", logan = "tmax_logan", months = 1:12),
+  "Per +5 °F daily max, May–Sep"  = list(prism = "tmax_f", logan = "tmax_logan", months = summer),
+  "Per +5 °F daily min, May–Sep"  = list(prism = "tmin_f", logan = "tmin_logan", months = summer),
+  "Hot day ≥ 90 °F, May–Sep"      = list(prism = "hot_day", logan = "hot_day_l", months = summer),
+  "Hot night ≥ 70 °F, May–Sep"    = list(prism = "hot_night", logan = "hot_night_l", months = summer))
+
+q1 <- dplyr::bind_rows(lapply(names(q1_specs), function(s) dplyr::bind_rows(lapply(outcomes, function(o) {
+  sp <- q1_specs[[s]]
+  dplyr::bind_rows(
+    tryCatch(cbind(exposure = s, outcome = outcome_labels[o], source = "Tract (PRISM)",
+                   fit_cum(td, o, sp$prism, sp$months)), error = function(e) NULL),
+    tryCatch(cbind(exposure = s, outcome = outcome_labels[o], source = "Logan",
+                   fit_cum(td, o, sp$logan, sp$months)), error = function(e) NULL))
+}))))
+readr::write_csv(q1, file.path(out_dir, "q1_tract_vs_logan.csv"))
+
+q1 |>
+  dplyr::mutate(change = sprintf("%+.1f%% (%+.1f to %+.1f), %s", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1),
+                                  ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2))))) |>
+  dplyr::select(exposure, outcome, source, change) |>
+  tidyr::pivot_wider(names_from = source, values_from = change) |>
+  knitr::kable(caption = "Cumulative change, lags 0–3 (95% CI)")
+```
+
+```{r q1-plot, fig.height = 8}
+ggplot(q1, aes(rr, outcome, colour = source)) +
+  geom_vline(xintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(xmin = lo, xmax = hi), position = position_dodge(width = 0.6), size = 0.25) +
+  facet_wrap(~ exposure, scales = "free_x", ncol = 2) +
+  scale_colour_manual(values = c(`Tract (PRISM)` = "#cb181d", Logan = "#2171b5")) +
+  labs(x = "Relative risk", y = NULL, colour = NULL) +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+```
+
+## 4. Question 2 – Do tracts with hotter nights respond more?
+
+Tract characteristics (each per 1 SD across tracts):
+
+- **Typical summer night heat:** mean June–August PRISM daily minimum, 2015–2025
+- **Typical summer day heat:** mean June–August PRISM daily maximum
+- **UHII** (heat-island index from the Heat Plan model)
+- **Job and residential density** (from `04c`, if available)
+
+Exposure = mean of lags 0–3 per +5 °F (cumulative effect of a sustained +5 °F), using each tract's own temperature. Ratio \> 1 = stronger heat effect per 1 SD.
+
+```{r q2-data}
+summer_means <- pr |>
+  dplyr::filter(as.integer(format(date, "%m")) %in% 6:8) |>
+  dplyr::group_by(GEOID) |>
+  dplyr::summarise(night = mean(tmin_f, na.rm = TRUE), day = mean(tmax_f, na.rm = TRUE), .groups = "drop")
+zones <- readr::read_csv(f_zones, col_types = readr::cols(GEOID = "c")) |> dplyr::select(GEOID, uhii_mean)
+tc <- dplyr::left_join(summer_means, zones, by = "GEOID")
+has_lu <- file.exists(f_lu)
+if (has_lu) tc <- dplyr::left_join(tc, readr::read_csv(f_lu, col_types = readr::cols(GEOID = "c")) |>
+                                     dplyr::select(GEOID, z_jobs, z_pop), by = "GEOID")
+std <- function(x) (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+tc <- dplyr::mutate(tc, z_night = std(night), z_day = std(day), z_uhii = std(uhii_mean))
+cat("Land-use file found:", has_lu, "\n")
+
+round(cor(tc[, intersect(c("z_night", "z_day", "z_uhii", "z_jobs", "z_pop"), names(tc))],
+          use = "pairwise.complete.obs"), 2) |>
+  knitr::kable(caption = "Correlations between tract characteristics")
+
+td <- td |>
+  dplyr::mutate(tmax_ma = (tmax_f_l0 + tmax_f_l1 + tmax_f_l2 + tmax_f_l3) / 4,
+                tmin_ma = (tmin_f_l0 + tmin_f_l1 + tmin_f_l2 + tmin_f_l3) / 4) |>
+  dplyr::left_join(dplyr::select(tc, GEOID, dplyr::starts_with("z_")), by = "GEOID")
+```
+
+```{r q2-models, results = "asis"}
+txt <- function(m, term) {
+  b <- coef(m)[[term]]; se <- sqrt(vcov(m)[term, term])
+  sprintf("%.3f (%.3f to %.3f), p = %.2g", exp(b), exp(b - 1.96 * se), exp(b + 1.96 * se), 2 * pnorm(-abs(b / se)))
+}
+mods <- list(
+  "Night + day heat"         = c("z_night", "z_day"),
+  "UHII"                     = c("z_uhii"),
+  "Night + day heat + land use" = if (has_lu) c("z_night", "z_day", "z_jobs", "z_pop") else NULL,
+  "UHII + land use"          = if (has_lu) c("z_uhii", "z_jobs", "z_pop") else NULL)
+mods <- mods[!sapply(mods, is.null)]
+q2_specs <- list("Daily max, all year" = list(x = "tmax_ma", months = 1:12),
+                 "Daily max, May–Sep"  = list(x = "tmax_ma", months = summer),
+                 "Daily min, May–Sep"  = list(x = "tmin_ma", months = summer))
+
+q2 <- dplyr::bind_rows(lapply(names(q2_specs), function(s) dplyr::bind_rows(lapply(outcomes, function(o)
+  dplyr::bind_rows(lapply(names(mods), function(mn) {
+    d <- dplyr::filter(td, month %in% q2_specs[[s]]$months); d$y <- d[[o]]; d$x <- d[[q2_specs[[s]]$x]]
+    rhs <- c("x", paste0("x:", mods[[mn]]), "prcp_in", "holiday")
+    m <- tryCatch(fixest::fepois(stats::as.formula(paste("y ~", paste(rhs, collapse = " + "), "| stratum")),
+                                 d, cluster = ~ date, notes = FALSE), error = function(e) NULL)
+    if (is.null(m)) return(NULL)
+    data.frame(exposure = s, outcome = outcome_labels[o], model = mn,
+               term = c("Average tract", mods[[mn]]),
+               estimate = c(txt(m, "x"), sapply(paste0("x:", mods[[mn]]), function(t) txt(m, t))))
+  }))))))
+readr::write_csv(q2, file.path(out_dir, "q2_effect_modification.csv"))
+
+for (s in names(q2_specs)) {
+  q2 |> dplyr::filter(exposure == s) |>
+    tidyr::pivot_wider(names_from = term, values_from = estimate) |>
+    dplyr::select(-exposure) |>
+    knitr::kable(caption = paste0(s, ": heat effect in the average tract, and ratio per 1 SD of each tract characteristic")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

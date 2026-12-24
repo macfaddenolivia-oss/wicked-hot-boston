@@ -1,0 +1,386 @@
+---
+title: "06l – Heat and gunfire: shots fired, shooting victims and all gunfire"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+`06k` showed that about half of the police incidents with the **shooting flag** (the "Shootings" outcome in `06b`–`06i`) also appear in the Shots Fired file, where **no one was hit**, while most shots-fired incidents are **not** flagged as shootings in the police reports. This script splits gunfire into:
+
+| Outcome | Definition |
+|----|----|
+| **Shots fired (no one hit)** | All incidents in the Shots Fired file (BRIC) |
+| Shots fired, confirmed | … with ballistics evidence recovered (sensitivity check) |
+| **Shooting victims (approx.)** | Police incidents with the shooting flag that are *not* in the Shots Fired file |
+| **All gunfire** | Police shooting-flag incidents plus shots fired, each event counted once |
+| Police shooting flag | As in `06b`–`06i` (reproduction check) |
+
+and runs the **same citywide models**:
+
+- **All year (as `06b`):** case-crossover DLNM of daily maximum temperature, lags 0–3, change per +5 °F above the median; also night vs daytime.
+- **Summer extremes (as `06c`):** hot days (max ≥ 90 °F), heat-wave days (≥ 2 consecutive hot days) and hot nights (min ≥ 70 °F), May–September, lags 0–3; night vs daytime with the z test on the log scale.
+
+The "Police shooting flag" rows should reproduce `06b` and `06c`; that checks the code. Weather: Logan (as in the main analyses). Inputs are read only. Results are citywide; nothing is shown by place.
+
+**Time of day.** `06k` found that converting the Shots Fired times from UTC made them disagree with the matching police reports almost always (same hour 0.2%). This script tests both readings (the times are UTC, or they are already Boston local time despite the "+00" label) against the police reports and uses the one that agrees.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 5)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2); library(splines)
+study_start   <- as.Date("2015-06-15")
+study_end     <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"), seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+max_lag <- 3
+summer  <- 5:9
+hot_day_thr <- 90; hot_night_thr <- 70; hw_min_days <- 2
+
+f_sf    <- "data/raw/shots_fired/shots-fired-data.csv"
+f_inc   <- "data/clean/crime/incidents_std.csv.gz"   # 06a
+f_wx    <- "data/clean/weather/logan_daily.csv"       # 05
+out_dir <- "data/clean/daily/gunfire"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_sf), file.exists(f_inc), file.exists(f_wx))
+```
+
+## 1. Read the two sources
+
+```{r read}
+sf <- readr::read_csv(f_sf, col_types = readr::cols(.default = "c"))
+key <- function(x) tolower(gsub("[^A-Za-z]", "", x))
+want <- c(Incident_Num = "incidentnum", Incident_Date = "incidentdate",
+          District = "district", Ballistics_Evidence = "ballisticsevidence")
+names(sf)[match(want, key(names(sf)))] <- names(want)
+stopifnot(all(names(want) %in% names(sf)))
+
+raw_dt <- sub("\\+00(:?00)?$", "", trimws(sf$Incident_Date))
+t_utc   <- lubridate::with_tz(lubridate::ymd_hms(raw_dt, tz = "UTC", truncated = 1), "America/New_York")
+t_local <- lubridate::ymd_hms(raw_dt, tz = "America/New_York", truncated = 1)
+sf$match_id <- sub("-\\d+$", "", trimws(sf$Incident_Num))
+
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, OCCURRED_ON_DATE, date, hour, shooting),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), hour = as.integer(hour), shooting = shooting == "TRUE",
+                time_known = substr(OCCURRED_ON_DATE, 12, 19) != "00:00:00",
+                match_id = sub("-\\d+$", "", trimws(INCIDENT_NUMBER)))
+pol <- inc |>
+  dplyr::group_by(match_id) |>
+  dplyr::summarise(p_date = min(date), p_hour = dplyr::first(hour),
+                   p_time_known = dplyr::first(time_known),
+                   p_shooting = any(shooting, na.rm = TRUE), .groups = "drop")
+```
+
+## 2. Settle the time zone of the Shots Fired times
+
+```{r timezone}
+chk <- dplyr::inner_join(
+  data.frame(match_id = sf$match_id, t_utc = t_utc, t_local = t_local),
+  dplyr::filter(pol, p_time_known), by = "match_id")
+agree <- data.frame(
+  reading = c("Times are UTC (convert to Boston)", "Times are already Boston local time"),
+  same_date_pct = round(100 * c(mean(as.Date(chk$t_utc, tz = "America/New_York") == chk$p_date),
+                                mean(as.Date(chk$t_local, tz = "America/New_York") == chk$p_date)), 1),
+  same_hour_pct = round(100 * c(mean(as.integer(format(chk$t_utc, "%H")) == chk$p_hour),
+                                mean(as.integer(format(chk$t_local, "%H")) == chk$p_hour)), 1),
+  within_1h_pct = round(100 * c(
+    mean(abs(as.numeric(difftime(chk$t_utc, as.POSIXct(paste(chk$p_date, sprintf("%02d:30:00", chk$p_hour)), tz = "America/New_York"), units = "hours"))) <= 1.5),
+    mean(abs(as.numeric(difftime(chk$t_local, as.POSIXct(paste(chk$p_date, sprintf("%02d:30:00", chk$p_hour)), tz = "America/New_York"), units = "hours"))) <= 1.5)), 1))
+knitr::kable(agree, caption = paste("Agreement with", nrow(chk), "matched police reports"))
+
+use_local <- agree$same_hour_pct[2] > agree$same_hour_pct[1]
+best <- if (use_local) 2 else 1
+stopifnot(agree$same_hour_pct[best] >= 50)   # stop if neither reading agrees
+cat("Using:", agree$reading[best], "\n")
+
+sf$time <- if (use_local) t_local else t_utc
+sf$date <- as.Date(sf$time, tz = "America/New_York")
+sf$hour <- as.integer(format(sf$time, "%H"))
+sf$time_known <- format(sf$time, "%H:%M:%S") != "00:00:00"
+
+# Hour difference to the police report, for the reading used
+dh <- (as.integer(format(if (use_local) chk$t_local else chk$t_utc, "%H")) - chk$p_hour) %% 24
+dh[dh > 12] <- dh[dh > 12] - 24
+knitr::kable(as.data.frame(table(hour_difference = dh)) |> dplyr::filter(Freq > 20),
+             caption = "Shots-fired hour minus police-report hour (rows with > 20 incidents)")
+```
+
+## 3. Build the gunfire outcomes
+
+```{r outcomes}
+# One row per shots-fired incident number (06k: 48 numbers repeat; keep the first)
+sfu <- sf |> dplyr::filter(!is.na(date)) |> dplyr::arrange(time) |>
+  dplyr::distinct(Incident_Num, .keep_all = TRUE) |>
+  dplyr::mutate(confirmed = Ballistics_Evidence %in% c("t", "T", "true", "TRUE"))
+
+# One row per police incident with the shooting flag (date/time from the police report)
+psh <- inc |> dplyr::filter(shooting) |>
+  dplyr::distinct(INCIDENT_NUMBER, .keep_all = TRUE)
+
+ev <- dplyr::bind_rows(
+  data.frame(outcome = "shots_fired",           date = sfu$date, hour = sfu$hour, time_known = sfu$time_known),
+  data.frame(outcome = "shots_fired_confirmed", date = sfu$date, hour = sfu$hour, time_known = sfu$time_known)[sfu$confirmed, ],
+  data.frame(outcome = "victim_shootings",      date = psh$date, hour = psh$hour, time_known = psh$time_known)[!psh$match_id %in% sfu$match_id, ],
+  data.frame(outcome = "police_shooting_flag",  date = psh$date, hour = psh$hour, time_known = psh$time_known),
+  # All gunfire: police shooting incidents + shots fired not already among them
+  data.frame(outcome = "all_gunfire", date = psh$date, hour = psh$hour, time_known = psh$time_known),
+  data.frame(outcome = "all_gunfire", date = sfu$date, hour = sfu$hour, time_known = sfu$time_known)[!sfu$match_id %in% psh$match_id, ])
+ev <- dplyr::filter(ev, date >= study_start, date <= study_end)
+
+outcome_labels <- c(shots_fired = "Shots fired (no one hit)", shots_fired_confirmed = "Shots fired, confirmed",
+                    victim_shootings = "Shooting victims (approx.)", all_gunfire = "All gunfire",
+                    police_shooting_flag = "Police shooting flag (as 06b–06i)")
+outcomes <- names(outcome_labels)
+
+ev |> dplyr::group_by(outcome) |>
+  dplyr::summarise(events = dplyr::n(), per_day = round(dplyr::n() / as.numeric(study_end - study_start + 1), 2),
+                   known_time_pct = round(100 * mean(time_known), 1),
+                   night_pct = round(100 * mean((hour >= 18 | hour <= 5)[time_known]), 1), .groups = "drop") |>
+  dplyr::mutate(outcome = outcome_labels[outcome]) |>
+  knitr::kable(caption = "Events, June 15, 2015 – December 31, 2025")
+```
+
+```{r yearly}
+ev |> dplyr::count(outcome, year = as.integer(format(date, "%Y"))) |>
+  dplyr::mutate(outcome = outcome_labels[outcome]) |>
+  tidyr::pivot_wider(names_from = year, values_from = n) |>
+  knitr::kable(caption = "Events per year")
+```
+
+## 4. Daily counts, weather, strata
+
+```{r daily}
+all_days <- data.frame(date = seq(study_start, study_end, by = "day"))
+count_daily <- function(e, group) {
+  w <- e |> dplyr::count(date, outcome) |>
+    tidyr::pivot_wider(names_from = outcome, values_from = n, values_fill = 0)
+  d <- dplyr::left_join(all_days, w, by = "date")
+  for (o in outcomes) { if (!o %in% names(d)) d[[o]] <- 0; d[[o]][is.na(d[[o]])] <- 0 }
+  d[d$date %in% excluded_days, outcomes] <- NA     # police reporting gap, as in 06b
+  d$group <- group; d
+}
+daily <- dplyr::bind_rows(
+  count_daily(ev, "Citywide"),
+  count_daily(dplyr::filter(ev, time_known, hour >= 6, hour <= 17), "Daytime (06-17)"),
+  count_daily(dplyr::filter(ev, time_known, hour >= 18 | hour <= 5), "Night (18-05)"))
+readr::write_csv(daily, file.path(out_dir, "gunfire_daily_counts.csv"))
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2026, function(y) c(            # as in 06b
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::select(date, tmax_f, tmin_f, prcp_in)
+run_len <- function(x) { x[is.na(x)] <- FALSE; r <- rle(x); rep(ifelse(r$values, r$lengths, 0), r$lengths) }
+wx <- wx |> dplyr::arrange(date) |>
+  dplyr::mutate(hot_day = as.integer(tmax_f >= hot_day_thr),
+                heatwave = as.integer(run_len(tmax_f >= hot_day_thr) >= hw_min_days),
+                hot_night = as.integer(tmin_f >= hot_night_thr))
+
+prep <- function(g) {
+  daily |> dplyr::filter(group == g) |>
+    dplyr::left_join(wx, by = "date") |>
+    dplyr::mutate(year = as.integer(format(date, "%Y")), month = as.integer(format(date, "%m")),
+                  dow = format(date, "%u"), stratum = factor(paste(year, month, dow, sep = "-")),
+                  holiday = as.integer(date %in% holidays)) |>
+    dplyr::arrange(date)
+}
+city <- prep("Citywide")
+ref_temp <- unname(round(stats::quantile(city$tmax_f, 0.5, na.rm = TRUE)))
+cat("Reference temperature (median daily max):", ref_temp, "°F\n")
+```
+
+## 5. Model functions (as 06b and 06c)
+
+```{r functions}
+fit_dlnm <- function(d, outcome, shape = c("ns", "lin"), months = 1:12) {   # 06b model
+  shape <- match.arg(shape)
+  x <- d$tmax_f
+  argvar <- if (shape == "ns")
+    list(fun = "ns", knots = stats::quantile(x, c(0.10, 0.75, 0.90), na.rm = TRUE)) else list(fun = "lin")
+  cb <- dlnm::crossbasis(x, lag = max_lag, argvar = argvar,
+                         arglag = list(fun = "ns", knots = dlnm::logknots(max_lag, 2)))
+  y <- d[[outcome]]; y[!d$month %in% months] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE); y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum, family = quasipoisson,
+                  data = d, na.action = "na.exclude")
+  list(cb = cb, mod = mod)
+}
+# crosspred finds the model coefficients by the basis object's name, so it must be called "cb"
+rr_per5 <- function(f) {
+  cb <- f$cb; mod <- f$mod
+  p <- dlnm::crosspred(cb, mod, at = ref_temp + 5, cen = ref_temp, cumul = TRUE)
+  data.frame(rr = p$allRRfit, lo = p$allRRlow, hi = p$allRRhigh, log_rr = p$allfit, se = p$allse,
+             row.names = NULL)
+}
+fit_bin <- function(d, outcome, expo) {                # 06c summer model
+  cb <- dlnm::crossbasis(d[[expo]], lag = max_lag, argvar = list(fun = "lin"),
+                         arglag = list(fun = "integer"))
+  y <- d[[outcome]]; y[!d$month %in% summer] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE); y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum, family = quasipoisson,
+                  data = d, na.action = "na.exclude")
+  p <- dlnm::crosspred(cb, mod, at = 1, cen = 0, cumul = TRUE)
+  data.frame(rr = unname(p$allRRfit), lo = unname(p$allRRlow), hi = unname(p$allRRhigh),
+             log_rr = unname(p$allfit), se = unname(p$allse),
+             exposed_days = sum(d[[expo]][d$month %in% summer] == 1, na.rm = TRUE))
+}
+safe <- function(expr) tryCatch(expr, error = function(e) NULL)
+p_txt <- function(p) ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2)))
+pct <- function(rr, lo, hi, log_rr, se) paste0(
+  sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1)),
+  ", ", p_txt(2 * pnorm(-abs(log_rr / se))))
+ratio_cell <- function(la, sa, lb, sb) {
+  d <- la - lb; s <- sqrt(sa^2 + sb^2)
+  sprintf("%.2f (%.2f–%.2f), %s", exp(d), exp(d - 1.96 * s), exp(d + 1.96 * s), p_txt(2 * pnorm(-abs(d / s))))
+}
+groups <- c("Citywide", "Daytime (06-17)", "Night (18-05)")
+dsets <- lapply(setNames(groups, groups), prep)
+```
+
+## 6. All year: change per +5 °F (lags 0–3)
+
+**Main result: linear model**, as the "Main (linear, lags 0–3)" row of `06b` and the website's per +5 °F figures; also warm season only (May–September), and night vs daytime (as `06b` timing). The curved (natural spline) model is shown as a check.
+
+```{r per5}
+# One row per model; a failed fit is reported (not silently dropped)
+row5 <- function(check, group, o, shape, months = 1:12) {
+  r <- tryCatch(rr_per5(fit_dlnm(dsets[[group]], o, shape, months = months)),
+                error = function(e) { cat("Fit failed: ", check, " / ", group, " / ", o, ": ",
+                                              conditionMessage(e), "\n"); NULL })
+  if (is.null(r)) return(NULL)
+  data.frame(check = check, group = group, outcome = o, r)
+}
+r5 <- dplyr::bind_rows(lapply(outcomes, function(o) dplyr::bind_rows(
+  row5("Main (linear, lags 0–3)",    "Citywide",        o, "lin"),
+  row5("Warm season only (May–Sep)", "Citywide",        o, "lin", months = summer),
+  row5("Curved model (check)",       "Citywide",        o, "ns"),
+  row5("Main (linear, lags 0–3)",    "Daytime (06-17)", o, "lin"),
+  row5("Main (linear, lags 0–3)",    "Night (18-05)",   o, "lin"))))
+cat("Models fitted:", nrow(r5), "of", 5 * length(outcomes), "\n")
+stopifnot(nrow(r5) > 0)
+readr::write_csv(r5, file.path(out_dir, "gunfire_per5F.csv"))
+
+r5 |> dplyr::mutate(change = pct(rr, lo, hi, log_rr, se), outcome = outcome_labels[outcome],
+                    col = ifelse(group == "Citywide", check, group)) |>
+  dplyr::select(outcome, col, change) |>
+  tidyr::pivot_wider(names_from = col, values_from = change) |>
+  knitr::kable(caption = paste0("Change per +5 °F above ", ref_temp, " °F (95% CI)"))
+
+n5 <- dplyr::inner_join(dplyr::filter(r5, group == "Night (18-05)"), dplyr::filter(r5, group == "Daytime (06-17)"),
+                        by = c("check", "outcome"), suffix = c("_n", "_d"))
+data.frame(outcome = outcome_labels[n5$outcome],
+           night_vs_day = ratio_cell(n5$log_rr_n, n5$se_n, n5$log_rr_d, n5$se_d)) |>
+  knitr::kable(caption = "Night ÷ daytime ratio of the per +5 °F effect, linear model (95% CI)")
+```
+
+The "Police shooting flag" rows should match the Shootings rows of `06b` ("Main (linear, lags 0–3)", "Warm season only" and the night and daytime rows).
+
+### Temperature curve and lags (citywide, curved model as in 06b)
+
+```{r curve, fig.height = 5}
+q95 <- unname(round(stats::quantile(dsets$Citywide$tmax_f, 0.95, na.rm = TRUE)))
+fits_ns <- lapply(setNames(outcomes, outcomes), function(o) fit_dlnm(dsets$Citywide, o, "ns"))
+curve <- dplyr::bind_rows(lapply(outcomes, function(o) {
+  cb <- fits_ns[[o]]$cb; mod <- fits_ns[[o]]$mod
+  p <- dlnm::crosspred(cb, mod, cen = ref_temp, by = 1, cumul = TRUE)
+  data.frame(outcome = outcome_labels[[o]], temp_f = as.numeric(names(p$allRRfit)),
+             rr = p$allRRfit, lo = p$allRRlow, hi = p$allRRhigh, row.names = NULL)
+}))
+readr::write_csv(curve, file.path(out_dir, "gunfire_curve.csv"))
+lags <- dplyr::bind_rows(lapply(outcomes, function(o) {
+  cb <- fits_ns[[o]]$cb; mod <- fits_ns[[o]]$mod
+  p <- dlnm::crosspred(cb, mod, at = q95, cen = ref_temp, bylag = 1)
+  data.frame(outcome = outcome_labels[[o]], lag = 0:max_lag, rr = as.numeric(p$matRRfit),
+             lo = as.numeric(p$matRRlow), hi = as.numeric(p$matRRhigh))
+}))
+readr::write_csv(lags, file.path(out_dir, "gunfire_lag_rr.csv"))
+cat("Lags shown at the 95th percentile day:", q95, "°F\n")
+
+ggplot(curve, aes(temp_f, rr)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_ribbon(aes(ymin = lo, ymax = hi), fill = "#fc9272", alpha = 0.4) +
+  geom_line(colour = "#cb181d") + facet_wrap(~ outcome, scales = "free_y") +
+  labs(x = "Daily maximum temperature at Logan (°F)", y = paste0("Relative risk vs ", ref_temp, " °F (lags 0–3)")) +
+  theme_minimal()
+```
+
+## 7. Summer extremes (May–September)
+
+```{r summer}
+expo_labels <- c(hot_day = "Hot day (≥ 90 °F)", heatwave = "Heat-wave day", hot_night = "Hot night (≥ 70 °F)")
+rs <- dplyr::bind_rows(lapply(groups, function(g) dplyr::bind_rows(lapply(names(expo_labels), function(e)
+  dplyr::bind_rows(lapply(outcomes, function(o) {
+    r <- safe(fit_bin(dsets[[g]], o, e)); if (is.null(r)) return(NULL)
+    cbind(group = g, exposure = e, outcome = o, r)
+  }))))))
+readr::write_csv(rs, file.path(out_dir, "gunfire_summer_extremes.csv"))
+
+rs |> dplyr::mutate(change = pct(rr, lo, hi, log_rr, se), outcome = outcome_labels[outcome],
+                    exposure = expo_labels[exposure]) |>
+  dplyr::select(exposure, outcome, group, change) |>
+  tidyr::pivot_wider(names_from = group, values_from = change) |>
+  dplyr::arrange(exposure, outcome) |>
+  knitr::kable(caption = "Summer: change on exposed days vs other summer days, lags 0–3 (95% CI)")
+```
+
+### Night vs daytime in summer
+
+```{r summer-ratio}
+x <- dplyr::inner_join(dplyr::filter(rs, group == "Night (18-05)"), dplyr::filter(rs, group == "Daytime (06-17)"),
+                       by = c("exposure", "outcome"), suffix = c("_n", "_d"))
+sr <- data.frame(exposure = x$exposure, outcome = x$outcome,
+                 ratio = exp(x$log_rr_n - x$log_rr_d),
+                 lo = exp(x$log_rr_n - x$log_rr_d - 1.96 * sqrt(x$se_n^2 + x$se_d^2)),
+                 hi = exp(x$log_rr_n - x$log_rr_d + 1.96 * sqrt(x$se_n^2 + x$se_d^2)),
+                 p = 2 * pnorm(-abs((x$log_rr_n - x$log_rr_d) / sqrt(x$se_n^2 + x$se_d^2))))
+readr::write_csv(sr, file.path(out_dir, "gunfire_summer_night_vs_day.csv"))
+sr |> dplyr::mutate(cell = sprintf("%.2f (%.2f–%.2f), %s", ratio, lo, hi, p_txt(p)),
+                    exposure = expo_labels[exposure], outcome = outcome_labels[outcome]) |>
+  dplyr::select(exposure, outcome, cell) |>
+  tidyr::pivot_wider(names_from = exposure, values_from = cell) |>
+  knitr::kable(caption = "Night ÷ daytime ratio of the summer effect (95% CI)")
+```
+
+The "Police shooting flag" rows should match `06c` (for example, hot nights: 1.98, 1.18–3.34).
+
+```{r plot, fig.height = 5}
+ggplot(dplyr::mutate(sr, outcome = factor(outcome_labels[outcome], rev(outcome_labels)),
+                     exposure = expo_labels[exposure]),
+       aes(ratio, outcome)) +
+  geom_vline(xintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(xmin = lo, xmax = hi), colour = "#08519c") +
+  scale_x_log10() + facet_wrap(~ exposure) +
+  labs(x = "Night ÷ daytime ratio of the heat effect (log scale)", y = NULL) +
+  theme_minimal(base_size = 10)
+```
+
+## Reading the results
+
+- **Shots fired vs shooting victims:** if heat affects both similarly, heat raises gunfire in general; if only one responds, that points to a more specific pathway.
+- **Confirmed shots fired:** if results hold with ballistics-confirmed incidents, they are not driven by unconfirmed reports (for example, fireworks heard as gunshots around July 4, which the holiday adjustment only partly addresses).
+- Many outcomes × exposures are tested here; give weight to patterns that repeat.
+
+```{r session}
+sessionInfo()
+```

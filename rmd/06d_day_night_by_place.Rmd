@@ -1,0 +1,315 @@
+---
+title: "06d – Does heat shift violence from day to night more in hotter places?"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Question and design
+
+`06b` and `06c` found that warmth raises **night-time** violence more than daytime violence, and that on hot summer days and nights violence shifts from daytime to night. This script asks whether that **day-to-night shift is stronger in hotter places** (100 m heat class, downtown heat-island core, tract heat zone).
+
+- **Counts:** daily incidents by outcome, split by **place** and by **time of day** (daytime 06:00–17:59, night 18:00–05:59 on the same calendar date; incidents stamped exactly 00:00 excluded). Same offense-code definitions as `06b`.
+- **Places (combined where needed for numbers):** heat class 1–3 vs 4 vs 5; in vs outside the heat-island core; heat zones 1–2 vs 3 vs 4–5.
+- **Models:** the same case-crossover models as `06b` / `06c`, fitted separately for each place × time-of-day series:
+  - **All year:** change per +5 °F (linear, lags 0–3), June 2015 – 2025.
+  - **Summer (May–Sep):** hot day (max ≥ 90 °F), heat wave (≥ 2 days ≥ 90 °F), hot night (min ≥ 70 °F), lags 0–3.
+- **Day-to-night shift** in a place = night effect ÷ daytime effect (ratio of relative risks). **Difference between places** = shift in the hotter place ÷ shift in the cooler place; \> 1 means heat moves violence into the night more in the hotter place.
+
+**Caution:** night and daytime series share the same days, so their estimates are not fully independent; the z tests treat them as independent and are approximate. Counts per place × time of day are small for some outcomes; series averaging fewer than 0.15 incidents a day are skipped.
+
+Inputs only read. Outputs to `data/clean/daily/day_night_place/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+library(splines)
+
+study_start   <- as.Date("2015-06-15")
+study_end     <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"),
+                   seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+summer        <- 5:9
+max_lag       <- 3
+min_mean      <- 0.15
+
+f_inc <- "data/clean/crime/incidents_std.csv.gz"
+f_wx  <- "data/clean/weather/logan_daily.csv"
+out_dir <- "data/clean/daily/day_night_place"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+outcome_codes <- list(
+  agg_assault    = 400:432,
+  simple_assault = 800:802,
+  robbery        = 300:381,
+  disorder       = 2400:2405,
+  vandalism      = 1400:1402,
+  threats        = 2647)
+outcomes <- c(names(outcome_codes), "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+```
+
+## 1. Incidents with place and time of day
+
+```{r incidents}
+inc <- readr::read_csv(
+  f_inc,
+  col_select = c(INCIDENT_NUMBER, OCCURRED_ON_DATE, date, hour, code, shooting,
+                 heat_class, in_core, heat_zone),
+  col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), hour = as.integer(hour), code = as.integer(code),
+                shooting = shooting == "TRUE",
+                heat_class = as.integer(heat_class), in_core = as.integer(in_core),
+                heat_zone = as.integer(heat_zone),
+                time_known = substr(OCCURRED_ON_DATE, 12, 19) != "00:00:00")
+
+flags <- sapply(outcome_codes, function(cc) as.integer(inc$code %in% cc))
+flags <- cbind(flags, shootings = as.integer(inc$shooting %in% TRUE))
+flag_sum <- rowsum(flags, inc$INCIDENT_NUMBER)
+first_row <- inc[!duplicated(inc$INCIDENT_NUMBER),
+                 c("INCIDENT_NUMBER", "date", "hour", "time_known", "heat_class", "in_core", "heat_zone")]
+incidents <- data.frame(INCIDENT_NUMBER = rownames(flag_sum), flag_sum > 0, check.names = FALSE) |>
+  dplyr::left_join(first_row, by = "INCIDENT_NUMBER") |>
+  dplyr::filter(time_known) |>
+  dplyr::mutate(
+    tod = ifelse(hour >= 6 & hour <= 17, "Day", "Night"),
+    class_grp = dplyr::case_when(heat_class <= 3 ~ "Heat class 1-3", heat_class == 4 ~ "Heat class 4",
+                                 heat_class == 5 ~ "Heat class 5"),
+    core_grp  = dplyr::case_when(in_core == 1 ~ "In core", in_core == 0 ~ "Outside core"),
+    zone_grp  = dplyr::case_when(heat_zone <= 2 ~ "Heat zones 1-2", heat_zone == 3 ~ "Heat zone 3",
+                                 heat_zone >= 4 ~ "Heat zones 4-5"))
+
+cat("Incidents with a known time:", nrow(incidents), "\n")
+```
+
+## 2. Daily counts by place × time of day
+
+```{r counts}
+all_days <- data.frame(date = seq(study_start, study_end, by = "day"))
+count_daily <- function(df, place, tod_val) {
+  d <- df |> dplyr::filter(tod == tod_val) |>
+    dplyr::group_by(date) |>
+    dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop")
+  d <- dplyr::left_join(all_days, d, by = "date")
+  d[outcomes] <- lapply(d[outcomes], function(x) ifelse(is.na(x), 0, x))
+  d$place <- place; d$tod <- tod_val
+  d
+}
+place_defs <- list(
+  "Heat class 1-3" = quote(class_grp == "Heat class 1-3"),
+  "Heat class 4"   = quote(class_grp == "Heat class 4"),
+  "Heat class 5"   = quote(class_grp == "Heat class 5"),
+  "In core"        = quote(core_grp == "In core"),
+  "Outside core"   = quote(core_grp == "Outside core"),
+  "Heat zones 1-2" = quote(zone_grp == "Heat zones 1-2"),
+  "Heat zone 3"    = quote(zone_grp == "Heat zone 3"),
+  "Heat zones 4-5" = quote(zone_grp == "Heat zones 4-5"))
+
+daily <- dplyr::bind_rows(lapply(names(place_defs), function(p) {
+  sub <- dplyr::filter(incidents, !!place_defs[[p]])
+  dplyr::bind_rows(count_daily(sub, p, "Day"), count_daily(sub, p, "Night"))
+}))
+daily[daily$date %in% excluded_days, outcomes] <- NA
+
+daily |>
+  dplyr::group_by(place, tod) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), ~ round(mean(.x, na.rm = TRUE), 2)),
+                   .groups = "drop") |>
+  knitr::kable(caption = "Mean incidents per day by place and time of day")
+readr::write_csv(daily, file.path(out_dir, "daily_counts_place_tod.csv"))
+```
+
+## 3. Weather, exposures, strata
+
+```{r covariates}
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |>
+  dplyr::arrange(date)
+run_len <- function(hot) {
+  hot[is.na(hot)] <- FALSE; r <- rle(hot); rep(ifelse(r$values, r$lengths, 0L), r$lengths)
+}
+wx <- dplyr::mutate(wx,
+  hot_day   = as.integer(tmax_f >= 90),
+  heatwave  = as.integer(run_len(tmax_f >= 90) >= 2),
+  hot_night = as.integer(tmin_f >= 70))
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+prep <- function(p, t) {
+  wx |>
+    dplyr::filter(date >= study_start) |>
+    dplyr::left_join(dplyr::filter(daily, place == p, tod == t) |> dplyr::select(-place, -tod),
+                     by = "date") |>
+    dplyr::mutate(year = as.integer(format(date, "%Y")), month = as.integer(format(date, "%m")),
+                  dow = format(date, "%u"),
+                  stratum = factor(paste(year, month, dow, sep = "-")),
+                  holiday = as.integer(date %in% holidays)) |>
+    dplyr::arrange(date)
+}
+```
+
+## 4. Model functions
+
+```{r functions}
+# Case-crossover, conditional quasi-Poisson; exposure = linear temperature or 0/1 indicator
+fit_cc <- function(d, outcome, expo, months = 1:12, lag = max_lag) {
+  cb <- dlnm::crossbasis(d[[expo]], lag = lag, argvar = list(fun = "lin"),
+                         arglag = list(fun = "integer"))
+  y <- d[[outcome]]
+  y[!d$month %in% months] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE)
+  y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum,
+                  family = quasipoisson, data = d, na.action = "na.exclude")
+  at <- if (expo == "tmax_f") 5 else 1     # +5 °F, or exposed vs unexposed day
+  p <- dlnm::crosspred(cb, mod, at = at, cen = 0, cumul = TRUE)
+  data.frame(log_rr = unname(p$allfit), se = unname(p$allse),
+             rr = unname(p$allRRfit), lo = unname(p$allRRlow), hi = unname(p$allRRhigh))
+}
+p_txt <- function(p) ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2)))
+# Change with 95% CI and two-sided Wald p-value from the model's log RR and SE
+pct <- function(rr, lo, hi, log_rr, se) paste0(
+  sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1)),
+  ", ", p_txt(2 * pnorm(-abs(log_rr / se))))
+
+exposures <- list(
+  "Per +5 °F, all year"            = list(expo = "tmax_f",    months = 1:12),
+  "Hot day ≥ 90 °F, summer"        = list(expo = "hot_day",   months = summer),
+  "Heat wave ≥ 2 days, summer"     = list(expo = "heatwave",  months = summer),
+  "Hot night min ≥ 70 °F, summer"  = list(expo = "hot_night", months = summer))
+```
+
+## 5. Fit every place × time of day × exposure × outcome
+
+```{r fit-all}
+res <- dplyr::bind_rows(lapply(names(place_defs), function(p) {
+  dplyr::bind_rows(lapply(c("Day", "Night"), function(t) {
+    d <- prep(p, t)
+    dplyr::bind_rows(lapply(names(exposures), function(e) {
+      ex <- exposures[[e]]
+      dplyr::bind_rows(lapply(outcomes, function(o) {
+        if (mean(d[[o]][d$month %in% ex$months], na.rm = TRUE) < min_mean) return(NULL)
+        r <- tryCatch(fit_cc(d, o, ex$expo, months = ex$months), error = function(err) NULL)
+        if (is.null(r)) return(NULL)
+        cbind(place = p, tod = t, exposure = e, outcome = o, r)
+      }))
+    }))
+  }))
+}))
+readr::write_csv(res, file.path(out_dir, "effects_place_tod.csv"))
+cat("Models fitted:", nrow(res), "\n")
+```
+
+## 6. Day-to-night shift within each place
+
+Shift = night effect ÷ daytime effect. \> 1: heat raises night-time incidents more (or lowers them less) than daytime incidents in that place.
+
+```{r shift}
+wide <- dplyr::inner_join(dplyr::filter(res, tod == "Night"), dplyr::filter(res, tod == "Day"),
+                          by = c("place", "exposure", "outcome"), suffix = c("_n", "_d"))
+shift <- wide |>
+  dplyr::mutate(log_shift = log_rr_n - log_rr_d, se_shift = sqrt(se_n^2 + se_d^2),
+                night = pct(rr_n, lo_n, hi_n, log_rr_n, se_n), day = pct(rr_d, lo_d, hi_d, log_rr_d, se_d),
+                shift = round(exp(log_shift), 2),
+                shift_lo = round(exp(log_shift - 1.96 * se_shift), 2),
+                shift_hi = round(exp(log_shift + 1.96 * se_shift), 2),
+                p = signif(2 * pnorm(-abs(log_shift / se_shift)), 2))
+readr::write_csv(shift, file.path(out_dir, "shift_by_place.csv"))
+```
+
+```{r shift-tables, results = "asis"}
+for (e in names(exposures)) {
+  shift |>
+    dplyr::filter(exposure == e) |>
+    dplyr::mutate(outcome = outcome_labels[outcome],
+                  shift_ci = sprintf("%.2f (%.2f to %.2f)", shift, shift_lo, shift_hi)) |>
+    dplyr::select(outcome, place, night, day, shift_ci, p) |>
+    dplyr::arrange(outcome, place) |>
+    knitr::kable(caption = paste0(e, ": night vs daytime effect by place")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+```{r shift-plot, fig.height = 10}
+plot_df <- dplyr::filter(shift, place %in% c("Heat class 1-3", "Heat class 5", "In core",
+                                             "Outside core", "Heat zones 1-2", "Heat zones 4-5")) |>
+  dplyr::mutate(outcome = outcome_labels[outcome],
+                comparison = dplyr::case_when(grepl("class", place) ~ "Heat class",
+                                              grepl("core", place) ~ "Core",
+                                              TRUE ~ "Heat zone"),
+                hotter = place %in% c("Heat class 5", "In core", "Heat zones 4-5"))
+ggplot(plot_df, aes(shift, outcome, colour = hotter)) +
+  geom_vline(xintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(xmin = shift_lo, xmax = shift_hi),
+                  position = position_dodge(width = 0.6), size = 0.25) +
+  facet_grid(comparison ~ exposure, scales = "free_x") +
+  scale_x_log10() +
+  scale_colour_manual(values = c(`TRUE` = "#cb181d", `FALSE` = "#2171b5"),
+                      labels = c(`TRUE` = "Hotter place", `FALSE` = "Cooler place")) +
+  labs(x = "Night effect ÷ daytime effect (log scale)", y = NULL, colour = NULL) +
+  theme_minimal(base_size = 9) + theme(legend.position = "bottom")
+```
+
+## 7. Is the shift larger in hotter places?
+
+Ratio of shifts (hotter place ÷ cooler place). \> 1: heat moves violence into the night more in the hotter place.
+
+```{r compare}
+compare_shift <- function(hot, cool) {
+  x <- dplyr::inner_join(dplyr::filter(shift, place == hot), dplyr::filter(shift, place == cool),
+                         by = c("exposure", "outcome"), suffix = c("_h", "_c"))
+  dd <- x$log_shift_h - x$log_shift_c; ss <- sqrt(x$se_shift_h^2 + x$se_shift_c^2)
+  data.frame(comparison = paste(hot, "vs", cool), exposure = x$exposure,
+             outcome = outcome_labels[x$outcome],
+             shift_hotter = sprintf("%.2f (%.2f to %.2f), %s", x$shift_h, x$shift_lo_h, x$shift_hi_h, p_txt(x$p_h)),
+             shift_cooler = sprintf("%.2f (%.2f to %.2f), %s", x$shift_c, x$shift_lo_c, x$shift_hi_c, p_txt(x$p_c)),
+             ratio = sprintf("%.2f (%.2f to %.2f)", exp(dd), exp(dd - 1.96 * ss), exp(dd + 1.96 * ss)),
+             p = signif(2 * pnorm(-abs(dd / ss)), 2))
+}
+cmp <- dplyr::bind_rows(compare_shift("Heat class 5", "Heat class 1-3"),
+                        compare_shift("In core", "Outside core"),
+                        compare_shift("Heat zones 4-5", "Heat zones 1-2"))
+cmp |> dplyr::arrange(exposure, comparison, outcome) |>
+  knitr::kable(caption = "Ratio of day-to-night shifts, hotter vs cooler place")
+readr::write_csv(cmp, file.path(out_dir, "shift_hotter_vs_cooler.csv"))
+
+cat("Comparisons with p < 0.05:", sum(cmp$p < 0.05), "of", nrow(cmp),
+    "(about", round(0.05 * nrow(cmp)), "expected by chance alone)\n")
+```
+
+## 8. Outputs
+
+```{r outputs}
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wicked Hot | How this was made</title>
+<meta name="description" content="The steps, the tools and the use of AI behind this site.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/how-this-was-made.html">
+<meta property="og:site_name" content="Wicked Hot">
+<meta property="og:title" content="Wicked Hot | How this was made">
+<meta property="og:description" content="The steps, the tools and the use of AI behind this site.">
+<meta property="og:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Wicked Hot | How this was made">
+<meta name="twitter:description" content="The steps, the tools and the use of AI behind this site.">
+<meta name="twitter:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta name="twitter:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=2026-12-24c">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="index.html" aria-label="Wicked Hot: How heat shapes safety in Boston, home"><img class="sky on-light" src="assets/logo/skyline.svg" alt="" width="260" height="96"><img class="sky on-dark" loading="lazy" src="assets/logo/skyline-dark.svg" alt="" width="260" height="96"><span class="wm" aria-hidden="true">W<span class="i">ı<img class="flame on-light" src="assets/logo/flame.svg" alt=""><img class="flame on-dark" loading="lazy" src="assets/logo/flame-dark.svg" alt=""></span>cked Hot</span><span class="tagline">How heat shapes safety in Boston</span></a>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav"><svg class="burger" viewBox="0 0 18 14" aria-hidden="true" focusable="false"><path d="M1 1h16M1 7h16M1 13h16"/></svg>Menu</button>
+    <nav aria-label="Pages" id="site-nav">
+      <a href="story.html">Story</a>
+      <a href="main-findings.html">Main findings</a>
+      <a href="policymakers.html">For policymakers</a>
+      <div class="nav-drop">
+        <a class="nav-drop-link" href="explore.html">Explore</a><button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-explore" aria-label="Explore menu"><svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div class="nav-menu" id="nav-explore">
+          <a href="heat-and-violence.html">Charts by incident type</a>
+          <a href="map.html">Map</a>
+        </div>
+      </div>
+      <a href="methods.html">Methods and data</a>
+      <a href="report.html">Full report</a>
+      <a href="how-this-was-made.html" aria-current="page">How this was made</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="article">
+  <h1>How this was made</h1>
+  <p class="byline">Olivia Macfadden, Northeastern University · <a href="https://oliviamacfadden.com/" target="_blank" rel="noopener">oliviamacfadden.com<span class="sr"> (opens in a new tab)</span></a></p>
+  <p class="lead">This site began as a set of public data files and ended as the maps and charts you see here. These are the steps, the
+    tools and the part AI played.</p>
+
+  <section aria-labelledby="h-steps">
+    <h2 id="h-steps">The steps</h2>
+    <ol class="steps">
+      <li><h3>Collect the data</h3>
+        <p>I brought together police incident reports, weather records, a model of heat across the city, and estimates of who
+          lives in each census tract. <a href="methods.html#h-sources">All the data sources, with links</a>.</p></li>
+      <li><h3>Analyze it in R</h3>
+        <p>I compared each day with other days of the same weekday in the same month and year, using case-crossover models. This shows
+          whether warmer days had more reported incidents than similar, cooler days.
+          <a href="methods.html#h-design">More about the method</a>.</p></li>
+      <li><h3>Export the results</h3>
+        <p>R writes small summary files: estimates, confidence intervals and tract averages. They contain no individual incidents and no
+          crime figures by place.</p></li>
+      <li><h3>Build the website</h3>
+        <p>The maps and charts read those files directly. When the analysis is updated and exported again, the numbers on the site update
+          too.</p></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="h-tools">
+    <h2 id="h-tools">The tools</h2>
+    <h3>Analysis</h3>
+    <dl class="terms">
+      <dt><a href="https://www.r-project.org/" target="_blank" rel="noopener">R<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>The language used for all the analysis.</dd>
+      <dt><a href="https://cran.r-project.org/package=dlnm" target="_blank" rel="noopener">dlnm<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>Models how the effect of temperature changes across its range and over the following days.</dd>
+      <dt><a href="https://cran.r-project.org/package=gnm" target="_blank" rel="noopener">gnm<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>Fits the citywide case-crossover models.</dd>
+      <dt><a href="https://cran.r-project.org/package=fixest" target="_blank" rel="noopener">fixest<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>Fits the larger models that use every tract on every day.</dd>
+      <dt><a href="https://cran.r-project.org/package=sf" target="_blank" rel="noopener">sf<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>Handles the map shapes.</dd>
+    </dl>
+    <h3>Website</h3>
+    <dl class="terms">
+      <dt><a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>Draws the interactive map. Version 4.7.1 is hosted with this site, not loaded from a CDN. BSD 3-Clause license:
+        <a href="assets/maplibre/LICENSE.txt">MapLibre license</a>.</dd>
+      <dt><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>Provides the background map, using OpenStreetMap data.</dd>
+      <dt><a href="https://d3js.org/" target="_blank" rel="noopener">D3<span class="sr"> (opens in a new tab)</span></a></dt>
+      <dd>Draws the charts. Version 7.9.0 is hosted with this site, not loaded from a CDN. ISC license:
+        <a href="assets/d3/LICENSE.txt">D3 license</a>.</dd>
+      <dt>Archivo Black and Inter</dt>
+      <dd>The fonts of the logo and the Home page subtitle. They are hosted with this site, not loaded from Google Fonts, so
+        visiting the site sends no requests to Google. Both use the SIL Open Font License:
+        <a href="assets/fonts/OFL-ArchivoBlack.txt">Archivo Black license</a>, <a href="assets/fonts/OFL-Inter.txt">Inter license</a>.</dd>
+    </dl>
+    <h3>Images</h3>
+    <p>Moon: composite from NASA’s Clementine mission (1994). Credit: NASA.</p>
+    <p>Sun: NASA Solar Dynamics Observatory, Atmospheric Imaging Assembly, 19 August 2010. Credit: NASA/SDO and the AIA science team.</p>
+  </section>
+
+  <section aria-labelledby="h-ai">
+    <h2 id="h-ai">Use of AI</h2>
+    <p>I used Claude, an AI assistant made by Anthropic, to help write the R Markdown scripts for this analysis, to build this
+      website’s code and to draft some of its text. I downloaded all data, ran every script, and checked the results and the text
+      myself. Every result on this site comes from my R output; the website only converts relative risks to percentages and rounds
+      them. All analytic choices and interpretations are mine.</p>
+    <p>Made by Olivia Macfadden, Northeastern University. More about my work:
+      <a href="https://oliviamacfadden.com/" target="_blank" rel="noopener">oliviamacfadden.com<span class="sr"> (opens in a new tab)</span></a>.</p>
+  </section>
+
+  <section aria-labelledby="h-thanks">
+    <h2 id="h-thanks">Acknowledgments</h2>
+    <p>This site depends on organizations that make their data public. Thank you to:</p>
+    <ul>
+      <li>the Boston Police Department, for the crime incident reports, and the Boston Regional Intelligence Center, for the Shots Fired data,
+        both shared through Analyze Boston;</li>
+      <li>the City of Boston, for the Boston Heat Resilience Plan and its heat maps;</li>
+      <li>the City of Boston Parks and Recreation Department and the University of Vermont Spatial Analysis Laboratory, for the Canopy Change
+        Assessment;</li>
+      <li>Analyze Boston, for the 2020 census tract and neighborhood boundaries;</li>
+      <li>NOAA, for the GHCN-Daily weather records and, through the Registry of Open Data on AWS, the Integrated Surface Database;</li>
+      <li>the PRISM Group at Oregon State University, for daily temperatures across the city;</li>
+      <li>the US Census Bureau, for the American Community Survey and LEHD LODES8;</li>
+      <li>CDC PLACES, for estimates of health and social needs in each tract;</li>
+      <li>BARI, for the 911 ecometrics on Harvard Dataverse;</li>
+      <li>OpenFreeMap and OpenStreetMap contributors, for the background map.</li>
+    </ul>
+    <p><a href="methods.html#h-sources">All the data sources, with links</a>.</p>
+  </section>
+
+  <section aria-labelledby="h-license">
+    <h2 id="h-license">License</h2>
+    <p>Text, charts and data downloads © 2026 Olivia Macfadden, licensed under
+      <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr"> (opens in a new tab)</span></a>.
+      You may share and adapt them, including for commercial use, as long as you give credit and say what you changed.</p>
+    <p>The source data remain under their providers’ own terms of use (see <a href="methods.html#h-sources">Data sources</a>). The fonts,
+      MapLibre and D3 keep their own licenses, listed under <a href="#h-tools">The tools</a>.</p>
+  </section>
+
+  <section aria-labelledby="h-contact">
+    <h2 id="h-contact">Contact</h2>
+    <p>Questions or feedback: <span class="em" data-em="macfadden.o|northeastern|edu"><noscript>macfadden.o [at] northeastern [dot] edu</noscript></span></p>
+  </section>
+  <p class="page-cite"><span class="pc-label">How to cite this page:</span> Macfadden O. How this was made. In: Wicked Hot: How Heat Shapes Safety in Boston. Northeastern University; 2026. https://macfaddenolivia-oss.github.io/wicked-hot-boston/how-this-was-made.html</p>
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://oliviamacfadden.com/">Olivia Macfadden</a>, Northeastern University</p>
+  <p class="use-line">This site must not be used to target neighborhoods or people for policing or enforcement.
+    <a href="methods.html#responsible-use">Responsible use</a></p>
+  <p class="faq-line"><a href="faq.html">Questions and answers</a></p>
+  <p class="contact-line">Questions or feedback: <span class="em" data-em="macfadden.o|northeastern|edu"><noscript>macfadden.o [at] northeastern [dot] edu</noscript></span></p>
+  <p class="license-line">Text, charts and data downloads © 2026 Olivia Macfadden, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr"> (opens in a new tab)</span></a></p>
+</footer>
+<script defer src="js/visual.js?v=2026-12-24c"></script>
+<script defer src="js/nav.js?v=2026-12-24c"></script>
+<script defer src="js/tour.js?v=2026-12-24c"></script>
+</body>
+</html>

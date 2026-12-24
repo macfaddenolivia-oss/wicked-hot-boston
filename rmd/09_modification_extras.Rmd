@@ -1,0 +1,437 @@
+---
+title: "09 – Heat effect by poverty and tree canopy: extra incidents, formal tests, simultaneous bands; comparison with the meta-analysis"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Purpose
+
+Four improvements suggested by the methods literature, plus one
+comparison:
+
+1.  **Extra incidents, not just percentages** (additive scale; Kowall et
+    al., 2025; Wang & Ware, 2013). `06h` showed similar *percentage*
+    heat effects across poverty fifths. Poorer tracts have higher
+    baseline rates, so the same percentage can mean more extra
+    incidents. Here: extra incidents per 10,000 residents per 100 days
+    that are 5 °F warmer, by poverty fifth, and the difference between
+    the highest- and lowest-poverty fifths.
+2.  **Formal tests across fifths** (Wang & Ware, 2013): one test of
+    whether the heat effect differs across the five fifths
+    (heterogeneity, 4 df), and a trend test, instead of reading which
+    fifth's interval excludes zero.
+3.  **Simultaneous confidence bands** (Zivich et al., 2026): sup-t bands
+    that cover all five fifths at once, shown next to the usual 95%
+    intervals.
+4.  **Tree canopy as a modifier** (Choi et al., 2022): is the heat
+    effect smaller where there is more tree canopy? By canopy fifth
+    (2019 canopy from `08b`) and per 1 SD more canopy, alone and
+    adjusted for heat-island intensity (UHII), density and poverty.
+5.  **Comparison with Choi et al. (2024)**: the citywide per +5 °F
+    estimates from `06b` and `06l`, converted to per 10 °C (18 °F), the
+    scale of the meta-analysis (violent crime: +9%, 95% CI 7% to 12%,
+    per 10 °C of mean temperature).
+
+**Model** (as `06h` and `08`): tract × day conditional Poisson
+(`fixest::fepois`), strata tract × year × month × weekday, rain and
+holidays, standard errors clustered by date; exposure = mean over the
+day and the 3 days before, per +5 °F. Two exposures: daily maximum all
+year; daily minimum May–September.
+
+**Pre-specified main tests** (aggravated assault, daily maximum, all
+year): (a) the difference in extra incidents between the highest- and
+lowest-poverty fifths; (b) the canopy ratio per 1 SD, alone. Everything
+else is secondary.
+
+Inputs are read only. Outputs to `data/clean/daily/modification_extra/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+f_lu20  <- "data/clean/landuse/tract_landuse_2020.csv"             # 04c: pop, z_uhii, z_pop
+f_z20   <- "data/clean/zones/tract_zones_vulnerability_2020.csv"   # 03: pct_poverty
+f_lc19  <- "data/clean/landcover/tract_landcover_2019.csv"         # 08b: pct_canopy
+f_inc   <- "data/clean/crime/incidents_std.csv.gz"                 # 06a
+f_wx    <- "data/clean/weather/logan_daily.csv"                    # 05
+f_sens  <- "data/clean/daily/sensitivity_per5F.csv"                # 06b
+f_gun   <- "data/clean/daily/gunfire/gunfire_per5F.csv"            # 06l
+out_dir <- "data/clean/daily/modification_extra"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+study_start <- as.Date("2015-06-15"); study_end <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"), seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+n_sim <- 100000                      # draws for the sup-t critical values
+set.seed(20261222)
+stopifnot(file.exists(f_lu20), file.exists(f_z20), file.exists(f_lc19), file.exists(f_inc),
+          file.exists(f_wx), file.exists(f_sens), file.exists(f_gun),
+          requireNamespace("mvtnorm", quietly = TRUE))
+```
+
+## 1. Tracts: poverty, canopy, population
+
+```{r tracts}
+std <- function(x) (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+lu <- readr::read_csv(f_lu20, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, pop, z_uhii, z_pop)
+z  <- readr::read_csv(f_z20, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, pct_poverty)
+lc <- readr::read_csv(f_lc19, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, pct_canopy)
+tc <- lu |>
+  dplyr::inner_join(z, by = "GEOID") |>
+  dplyr::inner_join(lc, by = "GEOID") |>
+  dplyr::mutate(pov_q = dplyr::ntile(pct_poverty, 5),
+                can_q = dplyr::ntile(pct_canopy, 5),
+                z_poverty = std(pct_poverty),
+                z_canopy  = std(pct_canopy))
+cat("Tracts:", nrow(tc), "| missing poverty:", sum(is.na(tc$pct_poverty)), "\n")
+stopifnot(nrow(tc) >= 185)
+
+tc |>
+  dplyr::group_by(canopy_fifth = can_q) |>
+  dplyr::summarise(tracts = dplyr::n(),
+                   canopy_pct = sprintf("%.0f–%.0f", min(pct_canopy), max(pct_canopy)),
+                   residents = sum(pop),
+                   median_poverty_pct = round(median(pct_poverty, na.rm = TRUE), 1),
+                   .groups = "drop") |>
+  knitr::kable(caption = "Canopy fifths (1 = least canopy, 5 = most), 2019")
+cat("Spearman, canopy vs poverty:", round(cor(tc$pct_canopy, tc$pct_poverty, method = "spearman", use = "complete.obs"), 2),
+    "| canopy vs UHII (z):", round(cor(tc$pct_canopy, tc$z_uhii, method = "spearman"), 2), "\n")
+```
+
+## 2. Tract × day data
+
+Same construction as `06h` and `08`.
+
+```{r data}
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, date, code, shooting, GEOID),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), code = as.integer(code), shooting = shooting == "TRUE") |>
+  dplyr::filter(date >= study_start, date <= study_end, GEOID %in% tc$GEOID)
+codes <- list(agg_assault = 400:432, simple_assault = 800:802, robbery = 300:381,
+              disorder = 2400:2405, vandalism = 1400:1402, threats = 2647)
+outcomes <- c(names(codes), "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings (old police flag)")
+fl <- sapply(codes, function(cc) as.integer(inc$code %in% cc))
+fl <- cbind(fl, shootings = as.integer(inc$shooting %in% TRUE))
+fs <- rowsum(fl, inc$INCIDENT_NUMBER) > 0
+first <- inc[!duplicated(inc$INCIDENT_NUMBER), c("INCIDENT_NUMBER", "date", "GEOID")]
+one <- data.frame(INCIDENT_NUMBER = rownames(fs), fs * 1L, check.names = FALSE) |>
+  dplyr::left_join(first, by = "INCIDENT_NUMBER")
+counts <- one |> dplyr::group_by(GEOID, date) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop")
+
+grid <- tidyr::expand_grid(GEOID = tc$GEOID, date = seq(study_start, study_end, by = "day"))
+td <- dplyr::left_join(grid, counts, by = c("GEOID", "date"))
+td[outcomes] <- lapply(td[outcomes], function(x) ifelse(is.na(x), 0L, x))
+td <- dplyr::filter(td, !date %in% excluded_days)
+
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |> dplyr::arrange(date) |>
+  dplyr::mutate(tmax5_ma03 = (tmax_f + dplyr::lag(tmax_f, 1) + dplyr::lag(tmax_f, 2) + dplyr::lag(tmax_f, 3)) / 4 / 5,
+                tmin5_ma03 = (tmin_f + dplyr::lag(tmin_f, 1) + dplyr::lag(tmin_f, 2) + dplyr::lag(tmin_f, 3)) / 4 / 5)
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+td <- td |>
+  dplyr::left_join(dplyr::select(wx, date, tmax5_ma03, tmin5_ma03, prcp_in), by = "date") |>
+  dplyr::left_join(dplyr::select(tc, GEOID, pov_q, can_q, z_canopy, z_uhii, z_pop, z_poverty), by = "GEOID") |>
+  dplyr::mutate(month = as.integer(format(date, "%m")),
+                stratum = paste(GEOID, format(date, "%Y"), month, format(date, "%u"), sep = "-"),
+                holiday = as.integer(date %in% holidays))
+cat("Tract-days:", nrow(td), "| tracts:", dplyr::n_distinct(td$GEOID), "\n")
+```
+
+## 3. Models
+
+About 56 models; expect 20–40 minutes.
+
+```{r helpers}
+specs <- list("Daily max, all year" = list(x = "tmax5_ma03", months = 1:12),
+              "Daily min, May–Sep"  = list(x = "tmin5_ma03", months = 5:9))
+fit <- function(dd, rhs) tryCatch(
+  fixest::fepois(stats::as.formula(paste("y ~", rhs, "+ prcp_in + holiday | stratum")),
+                 dd, cluster = ~ date, notes = FALSE),
+  error = function(e) { message("Model failed: ", conditionMessage(e)); NULL })
+
+# Fifth-specific heat effects with: usual 95% CI, sup-t simultaneous band,
+# 4-df heterogeneity test, trend test (per one-fifth step)
+fifths <- function(m, var) {
+  terms <- paste0("x:factor(", var, ")", 1:5)
+  b <- coef(m)[terms]; V <- vcov(m)[terms, terms]; se <- sqrt(diag(V))
+  R <- stats::cov2cor(V)
+  zmax <- apply(abs(mvtnorm::rmvnorm(n_sim, sigma = R)), 1, max)
+  crit <- unname(stats::quantile(zmax, 0.95))
+  C <- cbind(-1, diag(4))
+  het <- as.numeric(t(C %*% b) %*% solve(C %*% V %*% t(C)) %*% (C %*% b))
+  w <- -2:2
+  slope <- sum(w * b) / sum(w^2); slope_se <- sqrt(as.numeric(t(w) %*% V %*% w)) / sum(w^2)
+  list(tab = data.frame(fifth = 1:5, b = b, se = se,
+                        rr = exp(b), lo = exp(b - 1.96 * se), hi = exp(b + 1.96 * se),
+                        lo_band = exp(b - crit * se), hi_band = exp(b + crit * se)),
+       tests = data.frame(sup_t_critical = crit,
+                          heterogeneity_chi2 = het, heterogeneity_p = stats::pchisq(het, 4, lower.tail = FALSE),
+                          trend_ratio_per_fifth = exp(slope),
+                          trend_lo = exp(slope - 1.96 * slope_se), trend_hi = exp(slope + 1.96 * slope_se),
+                          trend_p = 2 * stats::pnorm(-abs(slope / slope_se))),
+       b = b, V = V)
+}
+est <- function(m, term) {
+  b <- coef(m)[[term]]; se <- sqrt(vcov(m)[term, term])
+  c(rr = exp(b), lo = exp(b - 1.96 * se), hi = exp(b + 1.96 * se), p = 2 * pnorm(-abs(b / se)))
+}
+```
+
+```{r models}
+pov_rows <- list(); pov_tests <- list(); add_rows <- list(); add_diff <- list()
+can_rows <- list(); can_tests <- list(); can_cont <- list()
+
+for (s in names(specs)) for (o in outcomes) {
+  dd <- dplyr::filter(td, month %in% specs[[s]]$months)
+  dd$y <- dd[[o]]; dd$x <- dd[[specs[[s]]$x]]
+  lab <- outcome_labels[[o]]
+
+  # Baseline rate by poverty fifth: incidents per 10,000 residents per 100 days
+  n_days <- dplyr::n_distinct(dd$date[!is.na(dd$y)])
+  base <- dd |>
+    dplyr::filter(!is.na(y)) |>
+    dplyr::group_by(pov_q) |>
+    dplyr::summarise(incidents = sum(y), .groups = "drop") |>
+    dplyr::inner_join(dplyr::summarise(dplyr::group_by(tc, pov_q), pop = sum(pop), .groups = "drop"), by = "pov_q") |>
+    dplyr::filter(!is.na(pov_q)) |>
+    dplyr::arrange(pov_q) |>
+    dplyr::mutate(rate = incidents / n_days / pop * 1e4 * 100)
+
+  # 1–3. Poverty fifths
+  mp <- fit(dplyr::filter(dd, !is.na(pov_q)), "x:factor(pov_q)")
+  if (!is.null(mp)) {
+    f <- fifths(mp, "pov_q")
+    pov_rows[[length(pov_rows) + 1]] <- data.frame(exposure = s, outcome = lab, f$tab)
+    pov_tests[[length(pov_tests) + 1]] <- data.frame(exposure = s, outcome = lab, f$tests)
+    r <- base$rate
+    add_rows[[length(add_rows) + 1]] <- data.frame(
+      exposure = s, outcome = lab, poverty_fifth = 1:5, baseline_per10k_100d = r,
+      extra_per10k_100d = r * (exp(f$b) - 1),
+      extra_lo = r * (exp(f$b - 1.96 * sqrt(diag(f$V))) - 1),
+      extra_hi = r * (exp(f$b + 1.96 * sqrt(diag(f$V))) - 1))
+    # Highest minus lowest poverty fifth, extra incidents (delta method)
+    d  <- r[5] * (exp(f$b[5]) - 1) - r[1] * (exp(f$b[1]) - 1)
+    g  <- c(-r[1] * exp(f$b[1]), 0, 0, 0, r[5] * exp(f$b[5]))
+    sd <- sqrt(as.numeric(t(g) %*% f$V %*% g))
+    add_diff[[length(add_diff) + 1]] <- data.frame(
+      exposure = s, outcome = lab, diff_Q5_minus_Q1 = d, lo = d - 1.96 * sd, hi = d + 1.96 * sd,
+      p = 2 * pnorm(-abs(d / sd)), ratio_of_baselines_Q5_Q1 = r[5] / r[1])
+  }
+
+  # 4. Canopy fifths and per 1 SD
+  mc <- fit(dd, "x:factor(can_q)")
+  if (!is.null(mc)) {
+    f <- fifths(mc, "can_q")
+    can_rows[[length(can_rows) + 1]] <- data.frame(exposure = s, outcome = lab, f$tab)
+    can_tests[[length(can_tests) + 1]] <- data.frame(exposure = s, outcome = lab, f$tests)
+  }
+  m1 <- fit(dd, "x + x:z_canopy")
+  m2 <- fit(dplyr::filter(dd, !is.na(z_poverty)), "x + x:z_canopy + x:z_uhii + x:z_pop + x:z_poverty")
+  if (!is.null(m1)) can_cont[[length(can_cont) + 1]] <- data.frame(
+    exposure = s, outcome = lab, model = "Alone", t(est(m1, "x:z_canopy")))
+  if (!is.null(m2)) can_cont[[length(can_cont) + 1]] <- data.frame(
+    exposure = s, outcome = lab, model = "Adjusted (UHII, density, poverty)", t(est(m2, "x:z_canopy")))
+}
+pov  <- dplyr::bind_rows(pov_rows);  povt <- dplyr::bind_rows(pov_tests)
+addv <- dplyr::bind_rows(add_rows);  addd <- dplyr::bind_rows(add_diff)
+can  <- dplyr::bind_rows(can_rows);  cant <- dplyr::bind_rows(can_tests)
+canc <- dplyr::bind_rows(can_cont)
+stopifnot(nrow(pov) > 0, nrow(addv) > 0, nrow(can) > 0, nrow(canc) > 0)
+for (nm in c("pov", "povt", "addv", "addd", "can", "cant", "canc"))
+  readr::write_csv(get(nm), file.path(out_dir, c(pov = "poverty_fifths_bands.csv", povt = "poverty_fifths_tests.csv",
+                                                 addv = "poverty_fifths_extra_incidents.csv", addd = "poverty_extra_Q5_minus_Q1.csv",
+                                                 can = "canopy_fifths_bands.csv", cant = "canopy_fifths_tests.csv",
+                                                 canc = "canopy_per_sd.csv")[[nm]]))
+```
+
+## 4. Pre-specified main tests
+
+```{r main}
+addd |>
+  dplyr::filter(exposure == "Daily max, all year", outcome == "Aggravated assault") |>
+  dplyr::transmute(`Extra incidents per 10,000 residents per 100 days, highest minus lowest poverty fifth` =
+                     sprintf("%.2f (%.2f to %.2f)", diff_Q5_minus_Q1, lo, hi),
+                   p = signif(p, 2), `Baseline rate ratio, Q5 / Q1` = round(ratio_of_baselines_Q5_Q1, 2)) |>
+  knitr::kable(caption = "(a) Aggravated assault, daily max, all year")
+canc |>
+  dplyr::filter(exposure == "Daily max, all year", outcome == "Aggravated assault") |>
+  dplyr::transmute(model, ratio = sprintf("%.3f (%.3f to %.3f)", rr, lo, hi), p = signif(p, 2)) |>
+  knitr::kable(caption = "(b) Aggravated assault, daily max, all year: change in the heat effect per 1 SD more canopy (< 1 = weaker heat effect where there is more canopy)")
+```
+
+## 5. Poverty fifths: percentages and extra incidents
+
+Extra incidents = baseline rate × (rate ratio − 1), per 10,000 residents
+per 100 days that are 5 °F warmer (sustained over the day and the 3 days
+before). Baseline rates use 2020 census population and the days in each
+exposure's months.
+
+```{r pov-table, results = "asis"}
+pct <- function(rr, lo, hi) sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1))
+for (s in names(specs)) {
+  dplyr::inner_join(
+    dplyr::filter(pov, exposure == s) |> dplyr::transmute(outcome, fifth, percent = pct(rr, lo, hi),
+                                                          band = sprintf("(%+.1f to %+.1f)", 100 * (lo_band - 1), 100 * (hi_band - 1))),
+    dplyr::filter(addv, exposure == s) |> dplyr::transmute(outcome, fifth = poverty_fifth,
+                                                           baseline = round(baseline_per10k_100d, 1),
+                                                           extra = sprintf("%+.2f (%+.2f to %+.2f)", extra_per10k_100d, extra_lo, extra_hi)),
+    by = c("outcome", "fifth")) |>
+    dplyr::rename(`poverty fifth` = fifth, `% change per +5 °F (95% CI)` = percent,
+                  `simultaneous band` = band, `baseline per 10k per 100 days` = baseline,
+                  `extra per 10k per 100 days (95% CI)` = extra) |>
+    knitr::kable(caption = paste0(s, ": by poverty fifth (1 = lowest poverty, 5 = highest)")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+```{r pov-extra-plot, fig.height = 7}
+ggplot(addv, aes(factor(poverty_fifth), extra_per10k_100d)) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_pointrange(aes(ymin = extra_lo, ymax = extra_hi), colour = "#a50f15", size = 0.25) +
+  facet_grid(exposure ~ outcome, scales = "free_y") +
+  labs(x = "Poverty fifth (1 = lowest, 5 = highest)",
+       y = "Extra incidents per 10,000 residents\nper 100 days 5 °F warmer") +
+  theme_minimal(base_size = 9)
+```
+
+```{r pov-diff}
+addd |>
+  dplyr::transmute(exposure, outcome,
+                   `Q5 − Q1 extra (95% CI)` = sprintf("%+.2f (%+.2f to %+.2f)", diff_Q5_minus_Q1, lo, hi),
+                   p = signif(p, 2), `baseline ratio Q5/Q1` = round(ratio_of_baselines_Q5_Q1, 2)) |>
+  knitr::kable(caption = "Extra incidents per 10,000 residents per 100 days 5 °F warmer: highest minus lowest poverty fifth")
+```
+
+### Tests across poverty fifths
+
+```{r pov-tests}
+povt |>
+  dplyr::transmute(exposure, outcome,
+                   `heterogeneity p (4 df)` = signif(heterogeneity_p, 2),
+                   `trend: ratio per fifth (95% CI)` = sprintf("%.3f (%.3f to %.3f)", trend_ratio_per_fifth, trend_lo, trend_hi),
+                   `trend p` = signif(trend_p, 2),
+                   `sup-t critical value` = round(sup_t_critical, 2)) |>
+  knitr::kable(caption = "Do the percentage heat effects differ across poverty fifths? (multiplicative scale)")
+```
+
+The sup-t critical value replaces 1.96 so that the band covers all five
+fifths at once with 95% confidence (Zivich et al., 2026); values near
+2.5 are typical for five correlated estimates.
+
+## 6. Tree canopy
+
+```{r can-cont}
+canc |>
+  dplyr::transmute(exposure, outcome, model, ratio = sprintf("%.3f (%.3f to %.3f)", rr, lo, hi), p = signif(p, 2)) |>
+  knitr::kable(caption = "Change in the heat effect per 1 SD more tree canopy (< 1 = weaker heat effect where there is more canopy)")
+```
+
+```{r can-plot, fig.height = 7}
+ggplot(can, aes(factor(fifth), 100 * (rr - 1))) +
+  geom_hline(yintercept = 0, colour = "grey50") +
+  geom_linerange(aes(ymin = 100 * (lo_band - 1), ymax = 100 * (hi_band - 1)), colour = "grey70", linewidth = 1.2) +
+  geom_pointrange(aes(ymin = 100 * (lo - 1), ymax = 100 * (hi - 1)), colour = "#238b45", size = 0.25) +
+  facet_grid(exposure ~ outcome, scales = "free_y") +
+  labs(x = "Canopy fifth (1 = least canopy, 5 = most)",
+       y = "Change per +5 °F (%, lags 0–3)",
+       caption = "Green: 95% CI. Grey: simultaneous 95% band across the five fifths.") +
+  theme_minimal(base_size = 9)
+```
+
+```{r can-tests}
+cant |>
+  dplyr::transmute(exposure, outcome,
+                   `heterogeneity p (4 df)` = signif(heterogeneity_p, 2),
+                   `trend: ratio per fifth (95% CI)` = sprintf("%.3f (%.3f to %.3f)", trend_ratio_per_fifth, trend_lo, trend_hi),
+                   `trend p` = signif(trend_p, 2)) |>
+  knitr::kable(caption = "Do the heat effects differ across canopy fifths?")
+```
+
+Canopy is correlated with heat-island intensity and poverty (section 1);
+the adjusted model shows whether a canopy signal remains once those are
+allowed to modify the heat effect too. Wide intervals mean they can't be
+separated.
+
+## 7. Comparison with Choi et al. (2024)
+
+Choi et al. pooled **+9% (95% CI 7% to 12%) in violent crime per 10 °C
+(18 °F)** of mostly daily *mean* temperature. The citywide estimates
+here use daily *maximum* temperature, lags 0–3, so the comparison is
+approximate.
+
+```{r choi}
+to18 <- function(log_rr, se) sprintf("%+.1f%% (%+.1f to %+.1f)",
+                                     100 * (exp(log_rr * 18 / 5) - 1),
+                                     100 * (exp((log_rr - 1.96 * se) * 18 / 5) - 1),
+                                     100 * (exp((log_rr + 1.96 * se) * 18 / 5) - 1))
+sens <- readr::read_csv(f_sens) |>
+  dplyr::filter(check %in% c("Main (linear, lags 0–3)", "Warm season only (May–Sep)"), outcome != "shootings") |>
+  dplyr::mutate(outcome = outcome_labels[outcome])
+gun <- readr::read_csv(f_gun) |>
+  dplyr::filter(group == "Citywide", check %in% c("Main (linear, lags 0–3)", "Warm season only (May–Sep)"),
+                outcome %in% c("all_gunfire", "victim_shootings")) |>
+  dplyr::mutate(outcome = c(all_gunfire = "All gunfire", victim_shootings = "Shooting victims")[outcome])
+choi <- dplyr::bind_rows(sens, gun) |>
+  dplyr::transmute(check, outcome,
+                   per_5F = sprintf("%+.1f%%", 100 * (rr - 1)),
+                   per_10C_18F = to18(log_rr, se))
+readr::write_csv(choi, file.path(out_dir, "comparison_per_10C.csv"))
+knitr::kable(choi, caption = "Citywide estimates per +5 °F and converted to per 10 °C (18 °F); Choi et al. (2024): +9% (7% to 12%) for violent crime")
+```
+
+## Reading the results
+
+- **Extra incidents (section 5):** if the percentage heat effects are
+  similar across poverty fifths but baselines are higher in poorer
+  tracts, the extra incidents will be larger there. That is a real
+  difference in burden on the additive scale even with no difference on
+  the multiplicative scale.
+- **Tests:** the heterogeneity and trend tests replace reading
+  individual intervals. About 1 in 20 tests reaches p \< 0.05 by chance;
+  this script runs many, so only the two pre-specified tests carry
+  weight on their own.
+- **Canopy:** a ratio below 1 per SD would mean warm days raise
+  incidents less where there is more canopy. This is an
+  effect-modification question; it says nothing about canopy and the
+  *level* of crime.
+- **Choi comparison:** different temperature metrics and lags; similar
+  orders of magnitude are what to look for.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

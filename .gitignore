@@ -1,0 +1,40 @@
+# Whitelist: only site/, rmd/, .github/, renv.lock and the root README/.gitignore are tracked.
+# Everything else in the project root (data/, backups, drafts, audits,
+# screenshots, policy_brief/, renv/, .RDataTmp, .Rhistory ...) is ignored.
+/*
+!/.gitignore
+!/README.md
+!/site/
+!/rmd/
+!/renv.lock
+!/.github/
+
+# Draft page, not published yet
+/site/theory.html
+
+# Never commit, anywhere
+CLAUDE.md
+.DS_Store
+*_backup_*/
+*_backup*/
+*screenshots*/
+
+# Knitted R Markdown outputs and R temp files
+/rmd/*.html
+/rmd/*_files/
+/rmd/*_cache/
+.Rhistory
+.RData
+.RDataTmp
+.Rproj.user/
+
+# Temporary and large files
+*.tmp
+*.log
+*.pid
+*.zip
+*.tif
+*.tiff
+*.rds
+*.parquet
+~$*

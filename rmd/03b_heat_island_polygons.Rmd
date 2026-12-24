@@ -1,0 +1,432 @@
+---
+title: "03b – Heat-island polygons from the 100 m rasters"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## What this script does
+
+**Inputs (read-only):**
+
+- `data/clean/heat/uhii_100m.tif`, `ta_3am_100m.tif` (from `01_heat_rasters.Rmd`;
+  the model's true ~100 m resolution)
+- `data/raw/tracts/census_tracts_boston_2020.json`
+- `data/clean/zones/tract_zones_vulnerability_2020.csv` (from `03_...Rmd`)
+
+**It does:**
+
+1. **Cell classes:** splits all ~100 m cells into five equal-sized classes by
+   their urban heat island index (Class 1 = coolest fifth of the city's land,
+   Class 5 = hottest fifth). Same idea as the tract zones, but street-block
+   scale.
+2. **Heat-island cores:** connected patches of the hottest 10% of cells, kept
+   only if they cover at least 5 hectares (so single stray cells don't count).
+   Done for the heat island index (whole-week, day and night) and separately
+   for 3am temperature (nighttime heat).
+3. Describes each core: area, mean and maximum heat, which tracts and tract
+   heat zones it falls in.
+4. **Hidden heat:** finds tracts in the cooler tract zones (1–3) that contain
+   the city's hottest cells, separating the edge of the downtown core from
+   separate hot pockets; tests sensitivity to cutoffs; compares who lives there.
+5. Saves polygons (GeoJSON in WGS84 for the website, GeoPackage in the
+   original EPSG:2249) and a tract table to `data/clean/heat/polygons/`.
+
+The heat values themselves are not changed. Polygons are a re-drawing of the
+existing cells.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 7)
+```
+
+## 0. Settings, packages, paths
+
+```{r settings}
+core_top_share <- 0.10   # hottest 10% of cells define a core
+core_min_ha    <- 5      # minimum core size in hectares
+smooth_ft      <- 60     # light edge smoothing for cores (feet; ~18 m)
+```
+
+```{r packages}
+pkgs <- c("terra", "sf", "exactextractr", "dplyr", "readr", "ggplot2")
+missing <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(missing) > 0) {
+  stop("Please install first: install.packages(c(",
+       paste0('"', missing, '"', collapse = ", "), "))")
+}
+invisible(lapply(pkgs, library, character.only = TRUE))
+
+heat_dir  <- "data/clean/heat"
+zone_f    <- "data/clean/zones/tract_zones_vulnerability_2020.csv"
+tracts_f  <- "data/raw/tracts/census_tracts_boston_2020.json"
+out_dir   <- "data/clean/heat/polygons"
+stopifnot(!grepl("data/raw", out_dir, fixed = TRUE))
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+r_uhii <- terra::rast(file.path(heat_dir, "uhii_100m.tif"))
+r_3am  <- terra::rast(file.path(heat_dir, "ta_3am_100m.tif"))
+names(r_uhii) <- "uhii"; names(r_3am) <- "ta_3am"
+
+ft2_to_m2 <- 0.3048006^2
+data.frame(layer = c("uhii", "ta_3am"),
+           cell_m = round(c(terra::res(r_uhii)[1], terra::res(r_3am)[1]) * 0.3048006, 1),
+           land_cells = c(sum(!is.na(terra::values(r_uhii))),
+                          sum(!is.na(terra::values(r_3am)))))
+```
+
+## 1. Cell classes (quintiles of the heat island index)
+
+```{r classes}
+classify_quintiles <- function(r) {
+  v  <- terra::values(r, mat = FALSE)
+  br <- quantile(v, probs = seq(0, 1, 0.2), na.rm = TRUE)
+  rcl <- cbind(br[-length(br)], br[-1], 1:5)
+  list(r = terra::classify(r, rcl, include.lowest = TRUE, right = TRUE),
+       breaks = br)
+}
+cls_uhii <- classify_quintiles(r_uhii)
+names(cls_uhii$r) <- "heat_class"
+
+data.frame(class = 1:5,
+           uhii_from = round(cls_uhii$breaks[-6], 2),
+           uhii_to   = round(cls_uhii$breaks[-1], 2),
+           cells     = as.vector(table(factor(terra::values(cls_uhii$r, mat = FALSE),
+                                              levels = 1:5)))) |>
+  knitr::kable(caption = "Cell classes: UHII °F above rural reference")
+
+classes_sf <- terra::as.polygons(cls_uhii$r, dissolve = TRUE) |> sf::st_as_sf()
+names(classes_sf)[1] <- "heat_class"
+classes_sf$area_ha <- as.numeric(sf::st_area(classes_sf)) * ft2_to_m2 / 1e4
+sf::st_drop_geometry(classes_sf) |> knitr::kable(digits = 0)
+```
+
+## 2. Heat-island cores
+
+```{r core-function}
+make_cores <- function(r, top_share, min_ha, label) {
+  v   <- terra::values(r, mat = FALSE)
+  thr <- quantile(v, 1 - top_share, na.rm = TRUE)
+  hot <- terra::ifel(r >= thr, 1, NA)
+  pt  <- terra::patches(hot, directions = 8)
+
+  cell_m2 <- prod(terra::res(r)) * ft2_to_m2
+  fr <- terra::freq(pt)
+  fr$area_ha <- fr$count * cell_m2 / 1e4
+  keep <- fr$value[fr$area_ha >= min_ha]
+
+  pt_keep <- terra::classify(pt, cbind(keep, keep), others = NA)
+  poly <- terra::as.polygons(pt_keep, dissolve = TRUE) |> sf::st_as_sf()
+  names(poly)[1] <- "patch"
+
+  # Light smoothing of blocky 100 m edges (outward then inward buffer)
+  poly <- poly |>
+    sf::st_buffer(smooth_ft) |> sf::st_buffer(-smooth_ft) |>
+    sf::st_make_valid()
+
+  poly$core_id   <- paste0(label, "_", seq_len(nrow(poly)))
+  poly$area_ha   <- round(as.numeric(sf::st_area(poly)) * ft2_to_m2 / 1e4, 1)
+  poly$threshold <- unname(thr)
+  cat(label, ": threshold", round(thr, 2), "| patches", nrow(fr),
+      "| kept (>=", min_ha, "ha)", length(keep), "\n")
+  poly
+}
+
+cores_uhii <- make_cores(r_uhii, core_top_share, core_min_ha, "uhii")
+cores_3am  <- make_cores(r_3am,  core_top_share, core_min_ha, "night")
+```
+
+### Describe the cores
+
+```{r core-stats}
+tr20 <- sf::st_read(tracts_f, quiet = TRUE)
+cat("Tract file columns:", paste(names(tr20), collapse = ", "), "\n")
+id_col <- grep("^GEOID", names(tr20), value = TRUE, ignore.case = TRUE)[1]
+tr20$GEOID <- as.character(tr20[[id_col]])
+tr20 <- sf::st_transform(tr20, sf::st_crs(terra::crs(r_uhii))) |> sf::st_make_valid()
+
+zones <- readr::read_csv(zone_f, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, heat_zone, analysis_tract, acs_pop)
+tr20 <- dplyr::left_join(tr20, zones, by = "GEOID")
+
+describe_cores <- function(cores) {
+  ex_u <- exactextractr::exact_extract(r_uhii, cores, c("mean", "max"), progress = FALSE)
+  ex_n <- exactextractr::exact_extract(r_3am,  cores, "mean", progress = FALSE)
+  cores$uhii_mean  <- round(ex_u$mean, 2)
+  cores$uhii_max   <- round(ex_u$max, 2)
+  cores$ta3am_mean <- round(ex_n, 1)
+
+  # Which tracts does each core overlap, and what share lies in tract zones 4-5?
+  ov <- suppressWarnings(sf::st_intersection(
+          cores[, "core_id"], tr20[, c("GEOID", "heat_zone")]))
+  ov$a <- as.numeric(sf::st_area(ov))
+  ov_sum <- sf::st_drop_geometry(ov) |>
+    dplyr::group_by(core_id) |>
+    dplyr::summarise(
+      n_tracts            = dplyr::n_distinct(GEOID),
+      tracts              = paste(unique(GEOID), collapse = ";"),
+      share_in_zone_4_5   = round(sum(a[heat_zone %in% 4:5]) / sum(a), 2),
+      share_in_zone_1_3   = round(sum(a[heat_zone %in% 1:3]) / sum(a), 2),
+      .groups = "drop")
+  dplyr::left_join(cores, ov_sum, by = "core_id")
+}
+
+cores_uhii <- describe_cores(cores_uhii)
+cores_3am  <- describe_cores(cores_3am)
+
+show_cores <- function(x) {
+  sf::st_drop_geometry(x) |>
+    dplyr::select(core_id, area_ha, uhii_mean, uhii_max, ta3am_mean,
+                  n_tracts, share_in_zone_4_5, share_in_zone_1_3) |>
+    dplyr::arrange(dplyr::desc(area_ha)) |>
+    knitr::kable()
+}
+show_cores(cores_uhii)
+show_cores(cores_3am)
+```
+
+## 3. Hidden heat: hot pockets inside cooler tracts
+
+Tract heat zones use each tract's **average**. This section asks where the
+city's hottest cells sit in tracts that look cooler on average, and separates
+two different situations:
+
+- **Edge of the main core:** hottest cells in a zone 1–3 tract that are part
+  of the large downtown heat island, spilling across a tract boundary. This is
+  a border effect, not hidden heat.
+- **Separate hot pockets:** clusters of the hottest cells that are **not
+  connected** to the main core. These are local heat islands that the tract
+  average hides.
+
+"Hottest cells" = cells at or above the core threshold (hottest 10% of the
+city's ~100 m land cells), unless stated otherwise.
+
+```{r pockets-function}
+pocket_shares <- function(r, top_share) {
+  thr  <- quantile(terra::values(r, mat = FALSE), 1 - top_share, na.rm = TRUE)
+  hot  <- terra::ifel(r >= thr, 1, NA)
+  pt   <- terra::patches(hot, directions = 8)
+  fr   <- terra::freq(pt)
+  main <- fr$value[which.max(fr$count)]          # the large downtown patch
+  in_main  <- terra::ifel(is.na(r), NA, terra::ifel(!is.na(pt) & pt == main, 1, 0))
+  in_other <- terra::ifel(is.na(r), NA, terra::ifel(!is.na(pt) & pt != main, 1, 0))
+  list(
+    threshold   = unname(thr),
+    main_ha     = max(fr$count) * prod(terra::res(r)) * ft2_to_m2 / 1e4,
+    n_other     = nrow(fr) - 1,
+    share_main  = exactextractr::exact_extract(in_main,  tr20, "mean", progress = FALSE),
+    share_other = exactextractr::exact_extract(in_other, tr20, "mean", progress = FALSE),
+    pocket_cells = in_other
+  )
+}
+```
+
+### Main result (hottest 10% of cells, heat island index)
+
+```{r pockets-main}
+pk <- pocket_shares(r_uhii, core_top_share)
+cat("Threshold:", round(pk$threshold, 2), "°F | main core:", round(pk$main_ha), "ha",
+    "| separate patches:", pk$n_other, "\n")
+
+tr20$share_main_core   <- round(pk$share_main, 3)
+tr20$share_sep_pockets <- round(pk$share_other, 3)
+
+heat20 <- readr::read_csv("data/clean/heat/heat_tracts_2020.csv",
+                          col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, uhii_mean, uhii_p90)
+tr20 <- dplyr::left_join(tr20, heat20, by = "GEOID")
+
+pocket_min_share <- 0.05   # at least 5% of the tract's land is in a separate pocket
+
+tr20 <- tr20 |>
+  dplyr::mutate(hidden_type = dplyr::case_when(
+    !(analysis_tract %in% TRUE)                   ~ "not analysed",
+    heat_zone %in% 4:5                             ~ "hot tract (zone 4-5)",
+    share_sep_pockets >= pocket_min_share          ~ "separate hot pocket",
+    share_main_core   >= pocket_min_share          ~ "edge of main core",
+    TRUE                                           ~ "cooler tract, no hot cells"))
+
+sf::st_drop_geometry(tr20) |>
+  dplyr::filter(analysis_tract %in% TRUE) |>
+  dplyr::group_by(hidden_type) |>
+  dplyr::summarise(tracts = dplyr::n(), residents = sum(acs_pop, na.rm = TRUE),
+                   .groups = "drop") |>
+  knitr::kable()
+
+sf::st_drop_geometry(tr20) |>
+  dplyr::filter(hidden_type == "separate hot pocket") |>
+  dplyr::select(GEOID, heat_zone, uhii_mean, uhii_p90,
+                share_sep_pockets, share_main_core, acs_pop) |>
+  dplyr::arrange(dplyr::desc(share_sep_pockets)) |>
+  knitr::kable(digits = 2)
+```
+
+Another view using the 10 m values from `01`: zone 1–3 tracts whose **90th
+percentile** reaches the core threshold although their mean does not.
+
+```{r p90-view}
+sf::st_drop_geometry(tr20) |>
+  dplyr::filter(analysis_tract %in% TRUE, heat_zone %in% 1:3) |>
+  dplyr::summarise(tracts_zone_1_3 = dplyr::n(),
+                   p90_reaches_threshold = sum(uhii_p90 >= pk$threshold, na.rm = TRUE),
+                   of_which_separate_pocket = sum(uhii_p90 >= pk$threshold &
+                                                  hidden_type == "separate hot pocket",
+                                                  na.rm = TRUE)) |>
+  knitr::kable()
+```
+
+### Sensitivity: does the finding depend on the cutoffs?
+
+Number of zone 1–3 tracts with separate hot pockets, across thresholds for
+"hottest cells" and for the minimum share of the tract.
+
+```{r pockets-sensitivity}
+sens <- list()
+for (ts in c(0.05, 0.10, 0.20)) {
+  p <- pocket_shares(r_uhii, ts)
+  for (ms in c(0.02, 0.05, 0.10)) {
+    flag <- tr20$analysis_tract %in% TRUE & tr20$heat_zone %in% 1:3 &
+            (p$share_other >= ms) %in% TRUE
+    sens[[length(sens) + 1]] <- data.frame(
+      hottest_share = paste0(ts * 100, "%"), threshold_F = round(p$threshold, 2),
+      min_tract_share = paste0(ms * 100, "%"),
+      separate_patches = p$n_other,
+      tracts = sum(flag), residents = sum(tr20$acs_pop[flag], na.rm = TRUE))
+  }
+}
+knitr::kable(dplyr::bind_rows(sens))
+```
+
+Same question for **nighttime (3am) temperature**:
+
+```{r pockets-night}
+pn <- pocket_shares(r_3am, core_top_share)
+tr20$share_sep_pockets_night <- round(pn$share_other, 3)
+cat("Night threshold:", round(pn$threshold, 1), "°F | separate night patches:", pn$n_other, "\n")
+night_flag <- tr20$analysis_tract %in% TRUE & tr20$heat_zone %in% 1:3 &
+              (tr20$share_sep_pockets_night >= pocket_min_share) %in% TRUE
+cat("Zone 1-3 tracts with separate night pockets:", sum(night_flag),
+    "| residents:", sum(tr20$acs_pop[night_flag], na.rm = TRUE),
+    "| also flagged by the index:",
+    sum(night_flag & tr20$hidden_type == "separate hot pocket"), "\n")
+```
+
+### Who lives in the hidden-pocket tracts?
+
+Population-weighted comparison with other zone 1–3 tracts and with the hot
+tracts (zones 4–5). Uses the ACS/PLACES variables from `03`.
+
+```{r pockets-who}
+vuln <- readr::read_csv(zone_f, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, pct_65plus, pct_under5, pct_living_alone, pct_poverty,
+                pct_no_vehicle, pct_renters, pct_limited_eng, pct_nh_black,
+                pct_hispanic, pct_nh_asian, COPD, CHD, DIABETES, DISABILITY,
+                SHUTUTILITY, HOUSINSECU, places_adults, vuln_count)
+who <- sf::st_drop_geometry(tr20) |>
+  dplyr::filter(analysis_tract %in% TRUE) |>
+  dplyr::left_join(vuln, by = "GEOID") |>
+  dplyr::mutate(group = dplyr::case_when(
+    hidden_type == "separate hot pocket" ~ "zone 1-3: separate hot pocket",
+    heat_zone %in% 1:3                   ~ "zone 1-3: other",
+    TRUE                                 ~ "zone 4-5: hot tracts"))
+
+wmean <- function(x, w) { ok <- !is.na(x) & !is.na(w); sum(x[ok] * w[ok]) / sum(w[ok]) }
+acs_v    <- c("pct_65plus", "pct_under5", "pct_living_alone", "pct_poverty",
+              "pct_no_vehicle", "pct_renters", "pct_limited_eng",
+              "pct_nh_black", "pct_hispanic", "pct_nh_asian")
+places_v <- c("COPD", "CHD", "DIABETES", "DISABILITY", "SHUTUTILITY", "HOUSINSECU")
+
+who |>
+  dplyr::group_by(group) |>
+  dplyr::summarise(tracts = dplyr::n(), residents = sum(acs_pop),
+                   dplyr::across(dplyr::all_of(acs_v), ~ wmean(.x, acs_pop)),
+                   dplyr::across(dplyr::all_of(places_v), ~ wmean(.x, places_adults)),
+                   high_vuln_tracts = sum(vuln_count >= 3, na.rm = TRUE),
+                   .groups = "drop") |>
+  tidyr::pivot_longer(-group) |>
+  tidyr::pivot_wider(names_from = group, values_from = value) |>
+  knitr::kable(digits = 1)
+```
+
+## 4. Maps
+
+```{r map-classes}
+ggplot() +
+  geom_sf(data = classes_sf, aes(fill = factor(heat_class)), colour = NA) +
+  geom_sf(data = cores_uhii, fill = NA, colour = "black", linewidth = 0.4) +
+  scale_fill_brewer(palette = "YlOrRd", name = "Cell class",
+                    labels = c("1 (coolest)", "2", "3", "4", "5 (hottest)")) +
+  labs(title = "Heat island index, ~100 m cells, July 18–24 2019 model",
+       subtitle = paste0("Black outlines: heat-island cores (hottest ",
+                         core_top_share * 100, "% of cells, ≥ ", core_min_ha, " ha)")) +
+  theme_void()
+```
+
+```{r map-night}
+ggplot() +
+  geom_sf(data = tr20, fill = "grey95", colour = "white", linewidth = 0.1) +
+  geom_sf(data = cores_uhii, aes(fill = "Heat island index cores"), colour = NA, alpha = 0.6) +
+  geom_sf(data = cores_3am,  aes(colour = "Nighttime (3am) cores"), fill = NA, linewidth = 0.6) +
+  scale_fill_manual(values = "#e34a33", name = NULL) +
+  scale_colour_manual(values = "#3c1f6b", name = NULL) +
+  labs(title = "Whole-week heat-island cores vs nighttime cores") +
+  theme_void()
+```
+
+```{r map-hidden, fig.height = 8}
+pocket_poly <- terra::as.polygons(terra::ifel(pk$pocket_cells == 1, 1, NA),
+                                  dissolve = TRUE) |> sf::st_as_sf()
+ggplot() +
+  geom_sf(data = tr20, aes(fill = hidden_type), colour = "white", linewidth = 0.1) +
+  geom_sf(data = pocket_poly, fill = NA, colour = "black", linewidth = 0.4) +
+  scale_fill_manual(values = c("hot tract (zone 4-5)" = "#fdae61",
+                               "separate hot pocket" = "#b30000",
+                               "edge of main core" = "#f4a6a6",
+                               "cooler tract, no hot cells" = "#f2f2f2",
+                               "not analysed" = "grey80"),
+                    name = NULL) +
+  labs(title = "Hidden heat: hot pockets inside tracts that look cooler on average",
+       subtitle = paste0("Black outlines: separate patches of the hottest ",
+                         core_top_share * 100, "% of cells (not connected to the downtown core)")) +
+  theme_void() + theme(legend.position = "bottom")
+```
+
+## 5. Save
+
+```{r save}
+write_both <- function(x, name) {
+  sf::st_write(sf::st_transform(x, 4326), file.path(out_dir, paste0(name, ".geojson")),
+               delete_dsn = TRUE, quiet = TRUE)
+  sf::st_write(x, file.path(out_dir, paste0(name, ".gpkg")),
+               delete_dsn = TRUE, quiet = TRUE)
+}
+write_both(classes_sf, "heat_classes_uhii_100m")
+write_both(cores_uhii, "heat_island_cores_uhii")
+write_both(cores_3am,  "heat_island_cores_night_3am")
+terra::writeRaster(cls_uhii$r, file.path(out_dir, "heat_classes_uhii_100m.tif"), overwrite = TRUE)
+
+readr::write_csv(sf::st_drop_geometry(tr20) |>
+                   dplyr::select(GEOID, heat_zone, analysis_tract, acs_pop, uhii_mean, uhii_p90,
+                                 share_main_core, share_sep_pockets,
+                                 share_sep_pockets_night, hidden_type),
+                 file.path(out_dir, "tract_hidden_heat.csv"))
+write_both(pocket_poly, "hidden_hot_pockets_uhii")
+writeLines(c(paste("Cell classes: quintiles of UHII over all ~100 m land cells. Breaks:",
+                   paste(round(cls_uhii$breaks, 2), collapse = ", ")),
+             paste0("Cores: hottest ", core_top_share * 100, "% of cells, 8-connected patches >= ",
+                    core_min_ha, " ha, smoothed by +/-", smooth_ft, " ft buffer"),
+             "GeoJSON files are WGS84 (EPSG:4326); GeoPackages are EPSG:2249 (US feet)"),
+           file.path(out_dir, "README_polygons.txt"))
+list.files(out_dir)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

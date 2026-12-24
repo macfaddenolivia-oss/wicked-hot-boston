@@ -1,0 +1,31 @@
+exposure,outcome,exposed_days,rr,lo,hi,p
+hot_day,Aggravated assault,145,0.935314,0.819484,1.067516,0.32
+hot_day,Simple assault,145,1.027084,0.934958,1.128287,0.58
+hot_day,Robbery,145,1.298779,1.081588,1.559583,0.0051
+hot_day,Disorder,133,0.954498,0.71767,1.269479,0.75
+hot_day,Vandalism,145,0.926605,0.835004,1.028255,0.15
+hot_day,Threats,145,1.061794,0.93382,1.207305,0.36
+heatwave,Aggravated assault,91,0.889018,0.77017,1.026206,0.11
+heatwave,Simple assault,91,1.051855,0.950976,1.163436,0.33
+heatwave,Robbery,91,1.294265,1.064161,1.574124,0.0098
+heatwave,Disorder,83,0.919409,0.671339,1.259143,0.6
+heatwave,Vandalism,91,0.93201,0.832921,1.042888,0.22
+heatwave,Threats,91,1.069467,0.930966,1.228573,0.34
+hot_night,Aggravated assault,192,1.055593,0.942006,1.182876,0.35
+hot_night,Simple assault,192,0.966454,0.891318,1.047923,0.41
+hot_night,Robbery,192,1.218692,1.035941,1.433681,0.017
+hot_night,Disorder,178,0.964249,0.749586,1.240387,0.78
+hot_night,Vandalism,192,0.921792,0.840428,1.011034,0.084
+hot_night,Threats,192,1.047708,0.936993,1.171505,0.41
+hot_day_and_night,Aggravated assault,97,0.933856,0.794906,1.097095,0.41
+hot_day_and_night,Simple assault,97,1.005704,0.89803,1.126287,0.92
+hot_day_and_night,Robbery,97,1.422848,1.140251,1.775482,0.0018
+hot_day_and_night,Disorder,88,0.990541,0.693037,1.415757,0.96
+hot_day_and_night,Vandalism,97,0.893838,0.787692,1.014286,0.082
+hot_day_and_night,Threats,97,1.076022,0.920462,1.257871,0.36
+hot_day,Shooting victims,145,0.864069,0.628119,1.188654,0.37
+hot_day,All gunfire,145,0.934762,0.78294299999999994,1.116021,0.46
+heatwave,Shooting victims,91,0.812917,0.575391,1.148497,0.24
+heatwave,All gunfire,91,0.914481,0.756904,1.104864,0.35
+hot_night,Shooting victims,192,1.178625,0.901068,1.541679,0.23
+hot_night,All gunfire,192,1.092527,0.933525,1.278611,0.27

@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wicked Hot | Methods and data</title>
+<meta name="description" content="How the analysis was done, data sources, checks and limitations.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/methods.html">
+<meta property="og:site_name" content="Wicked Hot">
+<meta property="og:title" content="Wicked Hot | Methods and data">
+<meta property="og:description" content="How the analysis was done, data sources, checks and limitations.">
+<meta property="og:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Wicked Hot | Methods and data">
+<meta name="twitter:description" content="How the analysis was done, data sources, checks and limitations.">
+<meta name="twitter:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta name="twitter:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css?v=2026-12-24c">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="index.html" aria-label="Wicked Hot: How heat shapes safety in Boston, home"><img class="sky on-light" src="assets/logo/skyline.svg" alt="" width="260" height="96"><img class="sky on-dark" loading="lazy" src="assets/logo/skyline-dark.svg" alt="" width="260" height="96"><span class="wm" aria-hidden="true">W<span class="i">ı<img class="flame on-light" src="assets/logo/flame.svg" alt=""><img class="flame on-dark" loading="lazy" src="assets/logo/flame-dark.svg" alt=""></span>cked Hot</span><span class="tagline">How heat shapes safety in Boston</span></a>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav"><svg class="burger" viewBox="0 0 18 14" aria-hidden="true" focusable="false"><path d="M1 1h16M1 7h16M1 13h16"/></svg>Menu</button>
+    <nav aria-label="Pages" id="site-nav">
+      <a href="story.html">Story</a>
+      <a href="main-findings.html">Main findings</a>
+      <a href="policymakers.html">For policymakers</a>
+      <div class="nav-drop">
+        <a class="nav-drop-link" href="explore.html">Explore</a><button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-explore" aria-label="Explore menu"><svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div class="nav-menu" id="nav-explore">
+          <a href="heat-and-violence.html">Charts by incident type</a>
+          <a href="map.html">Map</a>
+        </div>
+      </div>
+      <a href="methods.html" aria-current="page">Methods and data</a>
+      <a href="report.html">Full report</a>
+      <a href="how-this-was-made.html">How this was made</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="article methods-page">
+  <h1>Methods and data</h1>
+  <p>This page explains how the results were produced, how they were checked, and what they can and cannot show.</p>
+  <p>The <a href="report.html">full report</a> sets out the questions, methods, results and limitations in one document.</p>
+
+  <!-- Contents bar (js/findings-nav.js and "Contents bar" in css/style.css, shared with Main findings and the Full report). The
+       page's sections in eight groups; each group links to its first section, and its dropdown lists every section in it. -->
+  <div class="toc-bar">
+  <nav class="toc-nav" aria-label="Contents">
+    <ul>
+      <li><a href="#responsible-use">Responsible use</a></li>
+      <li><a href="#h-design">How the analysis works</a>
+        <ul class="toc-sub">
+          <li><a href="#h-design">How days are compared</a></li>
+          <li><a href="#h-howcomp">How the comparison works</a></li>
+          <li><a href="#h-outcomes">What is counted</a></li>
+          <li><a href="#h-terms">Reading the numbers</a></li>
+          <li><a href="#h-areas">Census tracts and poverty fifths</a></li>
+          <li><a href="#h-heat">Heat zones and heat-island cores</a></li>
+        </ul></li>
+      <li><a href="#h-checks">Checks</a>
+        <ul class="toc-sub">
+          <li><a href="#h-checks">Main checks</a></li>
+          <li><a href="#h-covid">Leaving out the COVID-19 pandemic</a></li>
+          <li><a href="#h-density">Does population density explain this?</a></li>
+        </ul></li>
+      <li><a href="#h-scales">Reading the results</a>
+        <ul class="toc-sub">
+          <li><a href="#h-scales">Percentages and extra incidents</a></li>
+          <li><a href="#h-canopy">Tree canopy and the heat effect</a></li>
+          <li><a href="#h-rates">Heat islands and baseline rates</a></li>
+          <li><a href="#h-cooling">Access to cooling spaces</a></li>
+        </ul></li>
+      <li><a href="#h-limits">Limitations</a></li>
+      <li><a href="#h-sources">Data sources</a>
+        <ul class="toc-sub">
+          <li><a href="#h-three">How we measure violence</a></li>
+          <li><a href="#h-sources">Sources table</a></li>
+          <li><a href="#h-references">References</a></li>
+          <li><a href="#h-download">Download the data</a></li>
+        </ul></li>
+      <li><a href="#h-cite">How to cite</a></li>
+      <li><a href="#h-author">Author</a></li>
+    </ul>
+  </nav>
+  </div>
+
+  <section id="responsible-use" class="use use-full" aria-labelledby="h-use">
+    <h2 id="h-use">Responsible use</h2>
+    <p>These results describe how citywide incident counts change with temperature. They do not identify dangerous places or people,
+      and no crime data are shown by neighborhood or tract. Heat is a shared environmental exposure; the appropriate responses are
+      cooling, care and prevention, not enforcement. Please do not use this site, its maps or its data to direct policing toward any
+      neighborhood.</p>
+    <p><strong>Why no crime is shown by place.</strong> Crime records reflect where and whom police watch, not only where crime happens.
+      Prediction tools trained on past records can carry past inequalities into the future, and closer surveillance tends to generate
+      more records, a feedback loop that hides the role of enforcement in crime statistics (<a class="cite" href="https://doi.org/10.1093/socpro/spaa004" target="_blank" rel="noopener">Brayne &amp; Christin, 2021<span class="sr"> (opens in a new tab)</span></a>). Predictive
+      policing has also been criticized for limited transparency and little community engagement, and concerns about its legitimacy
+      persist (<a class="cite" href="https://doi.org/10.1007/s12103-022-09715-3" target="_blank" rel="noopener">Sabol &amp; Baumann, 2022<span class="sr"> (opens in a new tab)</span></a>).</p>
+  </section>
+
+  <figure class="diagram" role="img" aria-label="Pipeline: data sources, then analysis in R, then models, then exported files, then this site.">
+    <svg class="diagram-wide" viewBox="0 0 948 116" aria-hidden="true" focusable="false"><defs><linearGradient id="mw" x1="0" x2="1"><stop offset="0" stop-color="#3b6fb6"/><stop offset=".5" stop-color="#f2e6a2"/><stop offset="1" stop-color="#c8341f"/></linearGradient><marker id="mw-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><rect x="10" y="102" width="928" height="4" rx="2" fill="url(#mw)" opacity=".85"/><rect class="node" x="10" y="30" width="160" height="60" rx="10"/><g class="ico-g" transform="translate(24 48.0) scale(1.0)"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/></g><text x="58" y="65.0">Data sources</text><rect class="node" x="202" y="30" width="160" height="60" rx="10"/><g class="ico-g" transform="translate(216 48.0) scale(1.0)"><path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5"/></g><text x="250" y="65.0">Analysis in R</text><path class="arrow" d="M172 60 L198 60" marker-end="url(#mw-a)" style="color:var(--ink-2)"/><rect class="node" x="394" y="30" width="160" height="60" rx="10"/><g class="ico-g" transform="translate(408 48.0) scale(1.0)"><path d="M4 20V4M4 20h16"/><path d="M7.5 15.5 11 11l3 2.5 5-6.5"/></g><text x="442" y="65.0">Models</text><path class="arrow" d="M364 60 L390 60" marker-end="url(#mw-a)" style="color:var(--ink-2)"/><rect class="node" x="586" y="30" width="160" height="60" rx="10"/><g class="ico-g" transform="translate(600 48.0) scale(1.0)"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 15.5h6"/></g><text x="634" y="65.0">Exported files</text><path class="arrow" d="M556 60 L582 60" marker-end="url(#mw-a)" style="color:var(--ink-2)"/><rect class="node" x="778" y="30" width="160" height="60" rx="10"/><g class="ico-g" transform="translate(792 48.0) scale(1.0)"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></g><text x="826" y="65.0">Site</text><path class="arrow" d="M748 60 L774 60" marker-end="url(#mw-a)" style="color:var(--ink-2)"/></svg>
+    <svg class="diagram-tall" viewBox="0 0 320 434" aria-hidden="true" focusable="false"><defs><linearGradient id="mt" x1="0" x2="1"><stop offset="0" stop-color="#3b6fb6"/><stop offset=".5" stop-color="#f2e6a2"/><stop offset="1" stop-color="#c8341f"/></linearGradient><marker id="mt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><rect class="node" x="40" y="8" width="240" height="58" rx="10"/><g class="ico-g" transform="translate(54 25.0) scale(1.0)"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/></g><text x="88" y="42.0">Data sources</text><rect class="node" x="40" y="96" width="240" height="58" rx="10"/><g class="ico-g" transform="translate(54 113.0) scale(1.0)"><path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5"/></g><text x="88" y="130.0">Analysis in R</text><path class="arrow" d="M160 68 L160 92" marker-end="url(#mt-a)" style="color:var(--ink-2)"/><rect class="node" x="40" y="184" width="240" height="58" rx="10"/><g class="ico-g" transform="translate(54 201.0) scale(1.0)"><path d="M4 20V4M4 20h16"/><path d="M7.5 15.5 11 11l3 2.5 5-6.5"/></g><text x="88" y="218.0">Models</text><path class="arrow" d="M160 156 L160 180" marker-end="url(#mt-a)" style="color:var(--ink-2)"/><rect class="node" x="40" y="272" width="240" height="58" rx="10"/><g class="ico-g" transform="translate(54 289.0) scale(1.0)"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 15.5h6"/></g><text x="88" y="306.0">Exported files</text><path class="arrow" d="M160 244 L160 268" marker-end="url(#mt-a)" style="color:var(--ink-2)"/><rect class="node" x="40" y="360" width="240" height="58" rx="10"/><g class="ico-g" transform="translate(54 377.0) scale(1.0)"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></g><text x="88" y="394.0">Site</text><path class="arrow" d="M160 332 L160 356" marker-end="url(#mt-a)" style="color:var(--ink-2)"/></svg>
+  </figure>
+
+  <section aria-labelledby="h-design">
+    <h2 id="h-design">How days are compared</h2>
+    <aside class="m-box" aria-labelledby="h-howcomp">
+      <h3 id="h-howcomp">How the comparison works</h3>
+      <p>This is how the day-by-day analysis of police incident reports and gunfire works. A case-crossover design compares Boston
+        with itself. Each day is compared with other days of the same weekday, in the same month and year. For example, a Tuesday in
+        July 2019 is compared with the other Tuesdays of July 2019. Because those days share the same season, the same year and the
+        same day of the week, slow-changing things such as neighborhood make-up, policing levels and long-term trends cancel out. What
+        remains is whether warmer days in that set had more incidents than cooler ones. We also adjust for rain and holidays, which
+        change from day to day.</p>
+      <p><strong>How to read the results:</strong> compared with similar days, a day 5 °F warmer was linked with
+        <span data-n="effects|Main (linear, lags 0–3)|Aggravated assault" data-part="pct"></span> more aggravated assaults, counting that day and the next three days. This is an association,
+        not proof that heat causes violence.</p>
+    </aside>
+    <p>The analysis covers June 15, 2015 to December 31, 2025. Seven days in February and March 2024 are left out because of gaps
+      in the police records.</p>
+    <p>Each day is compared only with other days of the same weekday in the same month and year. A warm Tuesday in July 2019,
+      for example, is compared with the other Tuesdays in July 2019. This is called a time-stratified
+      case-crossover design. It means that season, day of the week and long-term trends are very unlikely to explain the results. The
+      models also account for rain and public holidays.</p>
+    <p>Heat may matter on the day itself and for a few days after. The results add up the change over the day and the next three
+      days (lags 0–3).</p>
+    <p>Temperature is the daily high at Boston Logan airport, unless a chart says otherwise.</p>
+  </section>
+
+  <section aria-labelledby="h-outcomes">
+    <h2 id="h-outcomes">What is counted</h2>
+    <p>The outcomes are incidents reported to Boston Police: aggravated assault, simple assault, robbery, disorder, vandalism and threats,
+      plus two measures of gunfire. Each incident is counted once for each type it includes. Disorder means affray, disturbing the peace and
+      disorderly conduct.</p>
+    <p id="h-gunfire"><strong>Gunfire.</strong> The gunfire measures (analysis 06l) combine police incident reports with the Shots Fired data
+      from Analyze Boston (Boston Regional Intelligence Center), which records incidents where shots were fired and no one was hit.
+      “All gunfire” counts both, with each event counted once. “Shooting victims” means police-flagged shooting incidents that are not in
+      the Shots Fired file, so it is an approximation of shootings in which someone was hit. The police shooting flag used on its own in
+      earlier versions of this analysis changed meaning in 2019, which is why it is no longer used. There are no attributable-incident or
+      poverty-fifth results for gunfire, and the gunfire results use Logan airport temperatures only.</p>
+    <p>Night is 6 p.m. to 6 a.m. Incidents with no recorded time are left out of the night and daytime results.</p>
+  </section>
+
+  <section aria-labelledby="h-terms">
+    <h2 id="h-terms">Reading the numbers</h2>
+    <dl class="terms">
+      <dt>Percentage change</dt>
+      <dd>How much higher or lower the number of incidents is on a warmer day than on a comparable day. It comes from the relative
+        risk: a relative risk of 1.10 is a 10% rise.</dd>
+      <dt>95% confidence interval (CI)</dt>
+      <dd>The range of values that fit the data reasonably well. A wide interval means more uncertainty.</dd>
+      <dt>p-value</dt>
+      <dd>How surprising the result would be if there were no real change. Smaller values are stronger evidence of a change.</dd>
+      <dt>Ratio test</dt>
+      <dd>A direct comparison of two effects, such as night and daytime. A ratio of 1 means they are the same.</dd>
+      <dt>Attributable incidents</dt>
+      <dd>The estimated number of incidents that would not have happened if every day above 61 °F, the median daily high, had the
+        rate of a 61 °F day. This assumes that the association reflects an effect of temperature.</dd>
+    </dl>
+  </section>
+
+  <section aria-labelledby="h-areas">
+    <h2 id="h-areas">Census tracts and poverty fifths</h2>
+    <p id="h-tract"><strong>Census tract.</strong> Census tracts are small neighborhood-sized areas drawn by the U.S. Census Bureau to report
+      population data. Boston has 207 tracts; most have a few thousand residents. This site analyzes the 190 tracts with at least 500 residents
+      and enough heat-map coverage. The boundaries are the 2020 census tracts, from Analyze Boston. Resident counts and other tract measures come
+      from the American Community Survey 2020–2024 5-year estimates and CDC PLACES (2025 release, 2023 and 2022 survey data); their margins of error are not shown.</p>
+    <p id="h-fifths"><strong>Poverty fifths.</strong> We ranked the 190 tracts by the share of residents living below the federal poverty line
+      and split them into five equal groups of 38 tracts. The 1st fifth has the lowest poverty (about 1–6% of residents), the 5th the highest
+      (about 29–59%). The poverty chart on <a href="heat-and-violence.html#h-pov">Charts by incident type</a> shows the percentage change with heat
+      within each group. It does not show how many incidents happen in any group or place.</p>
+  </section>
+
+  <section aria-labelledby="h-heat">
+    <h2 id="h-heat">Heat zones and heat-island cores</h2>
+    <p>Heat zones split Boston’s census tracts into five equal groups by their average heat-island index, which is how much warmer a
+      place is than a rural reference. Tracts with fewer than 500 residents, or almost no heat data, are not analyzed.</p>
+    <p>Heat-island cores are areas of at least 5 hectares in the hottest 10% of Boston’s heat-island index, including some outside
+      downtown. The day vs night map uses the same method with air temperature at 3 p.m. and at 3 a.m. on July 22, 2019, instead of the index.</p>
+    <p id="h-heatmaps">The heat-island, 3 p.m. and 3 a.m. layers on this site come from the City of Boston's heat model, built for the Heat Plan. It modeled air temperatures during an intense heat wave, July 18–24, 2019, which peaked at about 96.8 °F at Logan on July 21–22 (p. 58). The maps include daytime (3 p.m.) and nighttime (3 a.m.) air temperature, heat event duration (hours at or above 95 °F by day and above 75 °F at night) and the Urban Heat Island Index, the difference in near-surface air temperature between a city location and a rural reference location (p. 58). The full technical method is in the plan's Appendix 1. Logan's daily records, however, show the week's highest temperatures on July 20 and 21 (97 and 98 °F), with July 22 cooler (84 °F) and rainy; the Heat Plan's air temperature layers represent July 22, which its technical appendix describes as the warmest day of the analysis week.</p>
+    <p class="ref-line">City of Boston. (2022, April). Boston Heat Resilience Plan.
+      <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf<span class="sr"> (opens in a new tab)</span></a></p>
+    <p id="h-neighbourhoods">Neighborhood names are the tract-based boundaries from Analyze Boston, “Boston Neighborhood Boundaries Approximated by 2020
+      Census Tracts”. They follow census tract edges, so they can differ from the neighborhoods residents recognize. A tract mostly outside these
+      boundaries has no neighborhood name.</p>
+  </section>
+
+  <section aria-labelledby="h-checks">
+    <h2 id="h-checks">Main checks</h2>
+    <p>The main result is that warmer days are associated with more reported incidents across the year. These checks tested whether it depends
+      on the choices made.</p>
+    <ul>
+      <li><strong>Inland weather stations.</strong> Logan is by the harbor and is cooled by the sea breeze. Using two inland stations,
+        Norwood and Hanscom Field, gave very similar year-round results.</li>
+      <li><strong>Tract temperatures.</strong> Giving each census tract its own daily temperature from PRISM, instead of one value for the
+        whole city, also gave very similar year-round results.</li>
+      <li><strong>Land use.</strong> Heat islands are also busy, built-up places. Allowing the effect of heat to vary with the density of
+        jobs and residents did not reveal a clear difference between hotter and cooler tracts for aggravated assault.</li>
+      <li><strong>Socioeconomic status.</strong> The effect of heat on aggravated assault did not clearly differ with a tract’s poverty rate, income,
+        share of renters or number of high vulnerability measures.</li>
+    </ul>
+    <p>Higher robbery on days of 90 °F or more also held with inland and tract temperatures.</p>
+    <p>The finding that extreme summer heat has a larger effect at night for some incidents was checked in 06i (night vs day by temperature
+      source). It holds with Logan airport and with tract-level PRISM temperatures; with inland weather stations the pattern points the same way
+      but is less clear. The change in daily totals of aggravated assaults and disorder on hot nights was not clear with any of these
+      sources. This check covers aggravated assault and disorder; the gunfire measures were analyzed with Logan airport temperatures only.</p>
+  </section>
+
+  <section aria-labelledby="h-covid">
+    <h2 id="h-covid">Leaving out the COVID-19 pandemic</h2>
+    <p>To check whether the COVID-19 pandemic affected the results, the main results were estimated again in two ways: leaving out 2020,
+      and leaving out the pandemic period, March 10, 2020 to June 15, 2021. Changes per +5 °F are percentages; for the night ÷ daytime
+      ratios, above 1 means a larger effect at night.</p>
+    <p>In 2020 and 2021, gun violence and some violent crime rose in many US cities, while other offenses fell and people spent more time at home (<a class="cite" href="https://doi.org/10.1111/1745-9133.12557" target="_blank" rel="noopener">Lopez &amp; Rosenfeld, 2021<span class="sr"> (opens in a new tab)</span></a>; <a class="cite" href="https://doi.org/10.1007/s11524-021-00593-4" target="_blank" rel="noopener">Schleimer et al., 2021<span class="sr"> (opens in a new tab)</span></a>; <a class="cite" href="https://doi.org/10.1001/jamanetworkopen.2022.9393" target="_blank" rel="noopener">Sun et al., 2022<span class="sr"> (opens in a new tab)</span></a>).</p>
+    <div id="covid-table" class="covid-wrap"></div>
+  </section>
+
+  <section aria-labelledby="h-density">
+    <h2 id="h-density">Does population density explain this?</h2>
+    <p>No. The models compare each day with similar days in the same month and place, so things that don't change from week to week, such
+      as how many people live there, can't explain why hotter days differ from cooler ones. We also checked directly: the heat effect was
+      similar in the least and most densely populated fifths of tracts, and adding density did not change the pattern by poverty.</p>
+  </section>
+
+  <section aria-labelledby="h-scales">
+    <h2 id="h-scales">Percentages and extra incidents</h2>
+    <p>Heat effects can be shown on two scales. The percentage change per +5 °F is relative: it compares each group of tracts with its own
+      usual rate. Extra incidents are absolute: the baseline rate multiplied by the percentage increase, given as incidents per 10,000
+      residents per 100 days that are 5 °F warmer, with population from the 2020 census. The same percentage means more extra incidents where
+      the usual rate is higher, so both scales are reported (<a class="cite" href="https://doi.org/10.3238/arztebl.m2025.0155" target="_blank" rel="noopener">Kowall et al., 2025<span class="sr"> (opens in a new tab)</span></a>; <a class="cite" href="https://doi.org/10.1007/s11121-011-0221-x" target="_blank" rel="noopener">Wang &amp; Ware, 2013<span class="sr"> (opens in a new tab)</span></a>). For poverty fifths, the main
+      comparison, set out in advance, was the difference in extra aggravated assaults between the highest- and lowest-poverty fifths. To
+      compare the percentage effects across fifths, we used one test of whether they differ across all five fifths and a test for a steady
+      trend from the lowest- to the highest-poverty fifth, instead of reading which fifth's interval excludes no change (<a class="cite" href="https://doi.org/10.1007/s11121-011-0221-x" target="_blank" rel="noopener">Wang &amp; Ware, 2013<span class="sr"> (opens in a new tab)</span></a>).
+      Because five intervals are read together, we also computed simultaneous 95% bands, which cover all five fifths at once and are wider
+      than the usual intervals (<a class="cite" href="https://doi.org/10.1093/aje/kwag174" target="_blank" rel="noopener">Zivich et al., 2026<span class="sr"> (opens in a new tab)</span></a>). The results are in <a href="main-findings.html#f-extra">Who bears the extra
+      incidents?</a> and in the files below.</p>
+  </section>
+
+  <section aria-labelledby="h-canopy">
+    <h2 id="h-canopy">Tree canopy and the heat effect</h2>
+    <p>We tested whether the heat effect varies with tree canopy (2019, <a class="cite" href="https://data.boston.gov/dataset/tree-canopy-change-assessment" target="_blank" rel="noopener">City of Boston Canopy Change Assessment<span class="sr"> (opens in a new tab)</span></a>), by canopy fifth and per
+      standard deviation of canopy. We ran it alone and also allowing the heat effect to vary with heat-island intensity, density and poverty,
+      because canopy goes with all three. This follows evidence that greenness weakens the effect of heat on deaths (<a class="cite" href="https://doi.org/10.1016/j.ebiom.2022.104251" target="_blank" rel="noopener">Choi et al., 2022<span class="sr"> (opens in a new tab)</span></a>). The
+      canopy comparison for aggravated assault was one of two set out in advance.</p>
+  </section>
+
+  <section aria-labelledby="h-rates">
+    <h2 id="h-rates">Heat islands and baseline rates</h2>
+    <p>The finding that heat islands carry more heat-related aggravated assaults for their population and area, because their
+      baseline rate is higher, comes from a separate part of this
+      project (analysis 06e). It compared incident rates per resident and per km² inside and outside the heat-island core. When the
+      baseline rate is higher, the same percentage rise means more extra incidents for the same population or area.</p>
+    <p>This applies to aggravated assault, but not to every type of incident. Rates per resident need care, because many people who
+      work in or visit the core do not live there.</p>
+    <p>Rates by place are deliberately not shown on this site, to avoid stigmatizing neighborhoods.</p>
+  </section>
+
+  <section aria-labelledby="h-cooling">
+    <h2 id="h-cooling">Access to cooling spaces</h2>
+    <p>Access was measured as straight-line distance from 2020 census block populations to the nearest space, within
+      <span data-c="within"></span> m, about the half-mile walking distance used in earlier work (<a class="cite" href="https://doi.org/10.1177/00333549221148174" target="_blank" rel="noopener">Adams et al., 2023<span class="sr"> (opens in a new tab)</span></a>). Cooling-center hours come
+      from the city’s 2026 list; library hours are typical weekday hours from the Boston Public Library’s locations page
+      (<a class="cite" href="https://bpl.bibliocommons.com/v2/locations" target="_blank" rel="noopener">Boston Public Library, 2026<span class="sr"> (opens in a new tab)</span></a>).</p>
+    <p>The community center list was last updated in 2018, so some centers may have opened, closed or moved since. In the source, an
+      asterisk after a center’s name marks a site that also appears in the city’s community center pools list; the map shows these as
+      having a pool. Distances to pools are in the access download, but pool hours are not known, so pools are not counted as evening
+      cooling spaces.</p>
+  </section>
+
+  <section aria-labelledby="h-limits">
+    <h2 id="h-limits">Limitations</h2>
+    <ul>
+      <li><strong>Association, not proof of cause.</strong> Something else that changes along with temperature from day to day could explain part of
+        the pattern.</li>
+      <li><strong>Police reports are not a full count of events.</strong> They also reflect who reports, and how police patrol and record incidents.
+        Boston Police changed record systems in 2019.</li>
+      <li><strong>One weather station.</strong> The main results use one temperature for the whole city, which is not what each person experienced.</li>
+      <li><strong>Few extreme days.</strong> Results for very hot days, heat waves and hot nights are uncertain.</li>
+      <li><strong>Many results.</strong> With this many comparisons, some will look clear by chance alone.</li>
+      <li><strong>The heat map shows one week.</strong> It comes from a model of a hot week in July 2019, so it shows typical differences between places,
+        not today’s temperatures.</li>
+      <li><strong>Estimates for tracts have margins of error.</strong> Census and CDC PLACES values are estimates, and their margins of error are not
+        shown on this site.</li>
+      <li><strong>Data from different years.</strong> The incidents and daily temperatures span June 2015 to December 2025. The heat maps (one hot week in July 2019), land cover (2019) and neighborhood characteristics are single snapshots from particular years, so they may not match conditions in every year studied. The sources also cover slightly different periods: the Census ACS estimates are for 2020–2024, CDC PLACES is its 2025 release (2023 and 2022 survey data), and the tract boundaries, and the population used for extra incidents, are from the 2020 census. The police shooting flag changed meaning in 2019, so the gunfire measures use the Shots Fired data instead.</li>
+      <li><strong>One city.</strong> The results may not apply elsewhere.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-sources">
+    <h2 id="h-sources">Data sources</h2>
+    <aside class="m-box" aria-labelledby="h-three">
+      <h3 id="h-three">How we measure violence</h3>
+      <div class="m-cards">
+        <section class="m-card" aria-labelledby="h-src-police">
+          <h4 id="h-src-police">Police incident reports</h4>
+          <dl>
+            <dt>What it is</dt><dd>Reports written by Boston Police for incidents reported to or recorded by police (Crime Incident Reports, Analyze
+              Boston).</dd>
+            <dt>What it counts and how often</dt><dd>Individual incidents by type: aggravated assault, simple assault, robbery, disorder,
+              vandalism and threats. Counted by day, and by hour for night and daytime, for the day-by-day heat analysis.</dd>
+            <dt>How to read it</dt><dd>A rise means more incidents were documented by police. It reflects both what happened and what
+              was reported and recorded, so changes in reporting or policing can affect it.</dd>
+            <dt>Source and years</dt><dd>Analyze Boston. The analysis uses June 15, 2015 to December 31, 2025, leaving out seven days
+              in 2024 with gaps in the records.</dd>
+          </dl>
+        </section>
+        <section class="m-card" aria-labelledby="h-src-911">
+          <h4 id="h-src-911">911 calls (BARI 911 ecometrics)</h4>
+          <p class="m-tag">Supporting analysis (results not shown on this site)</p>
+          <dl>
+            <dt>What it is</dt><dd>Calls to 911, grouped by the Boston Area Research Initiative (BARI) into categories. Three are used
+              here: violence, public social disorder and vandalism.</dd>
+            <dt>What it counts and how often</dt><dd>Monthly call rates per 1,000 residents in each census tract. Used in supporting
+              analyses of summer months and hotter-than-normal months that are not shown on this site, not in the day-by-day analysis.</dd>
+            <dt>How to read it</dt><dd>A rise means people called for help more often. A call records a request for help; not every call leads to
+              a confirmed incident.</dd>
+            <dt>Source and years</dt><dd>Boston Area Research Initiative, Harvard Dataverse
+              (<a href="https://doi.org/10.7910/DVN/XTEJRE" target="_blank" rel="noopener">doi:10.7910/DVN/XTEJRE<span class="sr"> (opens in a new tab)</span></a>): 2015–2022 on
+              2010 census tracts and 2023–2025 on 2020 census tracts.</dd>
+          </dl>
+        </section>
+        <section class="m-card" aria-labelledby="h-src-gun">
+          <h4 id="h-src-gun">Gunfire</h4>
+          <dl>
+            <dt>What it is</dt><dd>The Boston Regional Intelligence Center’s Shots Fired data (shots fired with no one hit), combined
+              with police incident reports flagged as shootings.</dd>
+            <dt>What it counts and how often</dt><dd>Two measures, counted by day, and by hour for night and daytime: all gunfire and
+              shooting victims.</dd>
+            <dt>How to read it</dt><dd>All gunfire includes shots where no one was hit, with each event counted once. Shooting victims
+              counts police-flagged shootings that are not in the Shots Fired file, an approximation of shootings in which someone was
+              hit. Shooting victims are rarer, so their estimates are less precise.</dd>
+            <dt>Source and years</dt><dd>Analyze Boston. The file covers January 2015 to early December 2026; the analysis uses June 15,
+              2015 to December 31, 2025.</dd>
+          </dl>
+        </section>
+      </div>
+      <p class="m-foot">The sources measure different things, so their results are not directly comparable.</p>
+    </aside>
+    <div class="table-scroll sources-table" tabindex="0" role="region" aria-label="Data sources table">
+      <table>
+        <thead><tr><th scope="col">Source</th><th scope="col">Used for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="https://data.boston.gov/dataset/crime-incident-reports-august-2015-to-date-source-new-system" target="_blank" rel="noopener">Boston Police crime incident reports<span class="sr"> (opens in a new tab)</span></a>, Analyze Boston</th><td>Daily counts of reported incidents</td></tr>
+          <tr><th scope="row"><a href="https://data.boston.gov/dataset/shots-fired" target="_blank" rel="noopener">Shots Fired<span class="sr"> (opens in a new tab)</span></a>, Analyze Boston (Boston Regional Intelligence Center)</th><td>Incidents where shots were fired and no one was hit, for the gunfire measures. The file covers January 2015 to early December 2026, of which the study uses June 2015 to December 2025</td></tr>
+          <tr><th scope="row"><a href="https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily" target="_blank" rel="noopener">NOAA GHCN-Daily<span class="sr"> (opens in a new tab)</span></a>: <a href="https://www.ncei.noaa.gov/cdo-web/datasets/GHCND/stations/GHCND:USW00014739/detail" target="_blank" rel="noopener">Boston Logan<span class="sr"> (opens in a new tab)</span></a>,
+            <a href="https://www.ncei.noaa.gov/cdo-web/datasets/GHCND/stations/GHCND:USW00054704/detail" target="_blank" rel="noopener">Norwood<span class="sr"> (opens in a new tab)</span></a> and
+            <a href="https://www.ncei.noaa.gov/cdo-web/datasets/GHCND/stations/GHCND:USW00014702/detail" target="_blank" rel="noopener">Hanscom Field<span class="sr"> (opens in a new tab)</span></a></th><td>Daily high and low temperature, and rain, at Logan. Norwood and Hanscom Field are used in checks</td></tr>
+          <tr><th scope="row">City of Boston. (2022, April). <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">Boston Heat Resilience Plan<span class="sr"> (opens in a new tab)</span></a>. <span class="src-extra">Data: <a href="https://www.arcgis.com/home/item.html?id=73ed0498ef674c3fb924e53567191c90" target="_blank" rel="noopener">Boston Heat Maps 2 (ArcGIS project package)<span class="sr"> (opens in a new tab)</span></a>.</span> <span class="src-extra">Project page: <a href="https://www.boston.gov/departments/climate-resilience/heat-resilience-solutions-boston" target="_blank" rel="noopener">boston.gov<span class="sr"> (opens in a new tab)</span></a></span></th><td>Modeled heat for one hot week, July 18–24, 2019: heat zones, heat-island index and cores</td></tr>
+          <tr><th scope="row"><a href="https://www.census.gov/programs-surveys/acs" target="_blank" rel="noopener">American Community Survey<span class="sr"> (opens in a new tab)</span></a>, 2020–2024 5-year estimates, US Census Bureau</th><td>Residents and households in each tract</td></tr>
+          <tr><th scope="row"><a href="https://www.cdc.gov/places/" target="_blank" rel="noopener">CDC PLACES<span class="sr"> (opens in a new tab)</span></a>, 2025 release (2023 and 2022 survey data)</th><td>Modeled estimates of health and social needs among adults in each tract</td></tr>
+          <tr><th scope="row"><a href="https://prism.oregonstate.edu/" target="_blank" rel="noopener">PRISM Group<span class="sr"> (opens in a new tab)</span></a>, Oregon State University</th><td>Daily temperature for each tract, used in checks and for the thermometer map</td></tr>
+          <tr><th scope="row"><a href="https://registry.opendata.aws/noaa-isd/" target="_blank" rel="noopener">NOAA Integrated Surface Database<span class="sr"> (opens in a new tab)</span></a>, via the Registry of Open Data on AWS</th><td>Hourly temperature and humidity at Logan, used in checks</td></tr>
+          <tr><th scope="row"><a href="https://lehd.ces.census.gov/data/" target="_blank" rel="noopener">LEHD LODES8<span class="sr"> (opens in a new tab)</span></a>, US Census Bureau</th><td>Jobs in each tract, used in the land-use check</td></tr>
+          <tr><th scope="row"><a href="https://data.boston.gov/dataset/tree-canopy-change-assessment" target="_blank" rel="noopener">City of Boston Canopy Change Assessment<span class="sr"> (opens in a new tab)</span></a>, Analyze Boston</th><td>Land cover in 2019 (tree canopy, buildings, roads, impervious surfaces) by tract and heat zone</td></tr>
+          <tr><th scope="row"><a href="https://data.boston.gov/dataset/census-tracts-boston-2020" target="_blank" rel="noopener">Census Tracts Boston (2020)<span class="sr"> (opens in a new tab)</span></a>, Analyze Boston</th><td>Census tract boundaries</td></tr>
+          <tr><th scope="row"><a href="https://data.boston.gov/dataset/boston-neighborhood-boundaries-approximated-by-2020-census-tracts" target="_blank" rel="noopener">Boston Neighborhood Boundaries Approximated by 2020 Census Tracts<span class="sr"> (opens in a new tab)</span></a>, Analyze Boston</th><td>Neighborhood name for each tract</td></tr>
+          <tr><th scope="row">BARI 911 ecometrics, Harvard Dataverse, <a href="https://doi.org/10.7910/DVN/XTEJRE" target="_blank" rel="noopener">doi:10.7910/DVN/XTEJRE<span class="sr"> (opens in a new tab)</span></a></th><td>Monthly 911 measures, used in supporting analyses that are not shown on this site</td></tr>
+          <tr><th scope="row"><a href="https://www.boston.gov/departments/emergency-management/keeping-cool-heat" target="_blank" rel="noopener">BCYF Cooling Centers 2026 list<span class="sr"> (opens in a new tab)</span></a>, City of Boston</th><td>Locations and hours of the 2026 cooling centers</td></tr>
+          <tr><th scope="row"><a href="https://data.boston.gov/dataset/community-centers" target="_blank" rel="noopener">BCYF community centers and pools<span class="sr"> (opens in a new tab)</span></a>, Analyze Boston. Updated May 2018 (record modified May 20, 2024)</th><td>Locations of community centers and pools, for access to cooling spaces</td></tr>
+          <tr><th scope="row">Boston Public Library. (2026, December 2). <a href="https://bpl.bibliocommons.com/v2/locations" target="_blank" rel="noopener">Locations<span class="sr"> (opens in a new tab)</span></a></th><td>Library locations and typical weekday closing hours</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The background map is from OpenFreeMap and OpenStreetMap contributors.</p>
+    <p class="note">The source data remain under their providers’ own terms of use. The CC BY 4.0 license on this site covers only its own text, charts and data downloads.</p>
+  </section>
+
+  <section class="refs-section" aria-labelledby="h-references">
+    <h2 id="h-references">References</h2>
+    <ul class="refs">
+      <li>Adams, Q. H., Chan, E. M. G., Spangler, K. R., Weinberger, K. R., Lane, K. J., Errett, N. A., Hess, J. J., Sun, Y., Wellenius, G. A., &amp; Nori-Sarma, A. (2023). Examining the optimal placement of cooling centers to serve populations at high risk of extreme heat exposure in 81 US cities. <em>Public Health Reports</em>, 138(6), 955–962. <a href="https://doi.org/10.1177/00333549221148174" target="_blank" rel="noopener">https://doi.org/10.1177/00333549221148174<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Boston Public Library. (2026, December 2). <em>Locations</em>. <a href="https://bpl.bibliocommons.com/v2/locations" target="_blank" rel="noopener">https://bpl.bibliocommons.com/v2/locations<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Brayne, S., &amp; Christin, A. (2021). Technologies of crime prediction: The reception of algorithms in policing and criminal courts. Social Problems, 68(3), 608–624. <a href="https://doi.org/10.1093/socpro/spaa004" target="_blank" rel="noopener">https://doi.org/10.1093/socpro/spaa004<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Choi, H. M., Heo, S., Foo, D., Song, Y., Stewart, R., Son, J., &amp; Bell, M. L. (2024). Temperature, Crime, and Violence: A Systematic Review and Meta-Analysis. Environmental Health Perspectives, 132(10), 106001. <a href="https://doi.org/10.1289/EHP14300" target="_blank" rel="noopener">https://doi.org/10.1289/EHP14300<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Choi, H. M., Lee, W., Roye, D., Heo, S., Urban, A., Entezari, A., Vicedo-Cabrera, A. M., Zanobetti, A., Gasparrini, A., Analitis, A., Tobias, A., Armstrong, B., Forsberg, B., Íñiguez, C., Åström, C., Indermitte, E., Lavigne, E., Mayvaneh, F., Acquaotta, F., … Bell, M. L. (2022). Effect modification of greenness on the association between heat and mortality: A multi-city multi-country study. eBioMedicine, 84, 104251. <a href="https://doi.org/10.1016/j.ebiom.2022.104251" target="_blank" rel="noopener">https://doi.org/10.1016/j.ebiom.2022.104251<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>City of Boston. (2022, April). Boston Heat Resilience Plan. <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>City of Boston Parks and Recreation Department &amp; University of Vermont Spatial Analysis Laboratory. (2025). Canopy Change Assessment, 2014–2019 and 2019–2024 [Data set]. Analyze Boston. <a href="https://data.boston.gov/dataset/tree-canopy-change-assessment" target="_blank" rel="noopener">https://data.boston.gov/dataset/tree-canopy-change-assessment<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Kowall, B., Stang, A., &amp; Rathmann, W. (2025). Interaction and effect changes in clinical and epidemiological studies: Part 38 of a series on the evaluation of scientific publications. Deutsches Ärzteblatt International, 122, 663–668. <a href="https://doi.org/10.3238/arztebl.m2025.0155" target="_blank" rel="noopener">https://doi.org/10.3238/arztebl.m2025.0155<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Lopez, E., &amp; Rosenfeld, R. (2021). Crime, quarantine, and the U.S. coronavirus pandemic. <em>Criminology &amp; Public Policy</em>, 20(3), 401–422. <a href="https://doi.org/10.1111/1745-9133.12557" target="_blank" rel="noopener">https://doi.org/10.1111/1745-9133.12557<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Sabol, W. J., &amp; Baumann, M. L. (2022). Forecasting and criminal justice policy and practice. American Journal of Criminal Justice, 47(6), 1140–1165. <a href="https://doi.org/10.1007/s12103-022-09715-3" target="_blank" rel="noopener">https://doi.org/10.1007/s12103-022-09715-3<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Schleimer, J. P., McCort, C. D., Tomsich, E. A., Pear, V. A., De Biasi, A., Buggs, S., Laqueur, H. S., Shev, A. B., &amp; Wintemute, G. J. (2021). Physical distancing, violence, and crime in US cities during the coronavirus pandemic. <em>Journal of Urban Health</em>, 98(6), 772–776. <a href="https://doi.org/10.1007/s11524-021-00593-4" target="_blank" rel="noopener">https://doi.org/10.1007/s11524-021-00593-4<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Sun, S., Cao, W., Ge, Y., Siegel, M., &amp; Wellenius, G. A. (2022). Analysis of firearm violence during the COVID-19 pandemic in the US. <em>JAMA Network Open</em>, 5(4), e229393. <a href="https://doi.org/10.1001/jamanetworkopen.2022.9393" target="_blank" rel="noopener">https://doi.org/10.1001/jamanetworkopen.2022.9393<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Wang, R., &amp; Ware, J. H. (2013). Detecting moderator effects using subgroup analyses. Prevention Science, 14(2), 111–120. <a href="https://doi.org/10.1007/s11121-011-0221-x" target="_blank" rel="noopener">https://doi.org/10.1007/s11121-011-0221-x<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Zivich, P. N., Cole, S. R., Greifer, N., Montoya, L. M., Kosorok, M. R., &amp; Edwards, J. K. (2026). Confidence regions for multiple outcomes, effect modifiers, and other multiple comparisons. American Journal of Epidemiology, 195(11), 2768–2774. <a href="https://doi.org/10.1093/aje/kwag174" target="_blank" rel="noopener">https://doi.org/10.1093/aje/kwag174<span class="sr"> (opens in a new tab)</span></a></li>
+    
+</ul>
+  </section>
+
+  <p>See also <a href="how-this-was-made.html">how this was made</a>: the steps, the tools and the use of AI.</p>
+
+  <section aria-labelledby="h-download">
+    <h2 id="h-download">Download the data</h2>
+    <p>These are the files this site reads. They hold summary results only: no individual incidents and no crime figures by place.
+      Relative risks are in the <code>rr</code>, <code>lo</code> and <code>hi</code> columns; the percentage change is (RR − 1) × 100.
+      Please read the <a href="#responsible-use">responsible use</a> statement before using them.</p>
+    <dl class="terms downloads">
+      <dt><a href="data/tracts.geojson" download>tracts.geojson</a></dt>
+      <dd>Census tracts with heat, vulnerability and poverty measures: the map layers. No crime data.</dd>
+      <dt><a href="data/heat_island_cores_uhii.geojson" download>heat_island_cores_uhii.geojson</a></dt>
+      <dd>Heat-island core outlines from the heat-island index, July 18–24, 2019.</dd>
+      <dt><a href="data/heat_island_cores_day_3pm.geojson" download>heat_island_cores_day_3pm.geojson</a></dt>
+      <dd>Heat-island core outlines at 3 p.m., July 22, 2019.</dd>
+      <dt><a href="data/heat_island_cores_night_3am.geojson" download>heat_island_cores_night_3am.geojson</a></dt>
+      <dd>Heat-island core outlines at 3 a.m., July 22, 2019.</dd>
+      <dt><a href="data/tract_neighborhood.csv" download>tract_neighborhood.csv</a></dt>
+      <dd>Neighborhood name of each tract, for looking up an area.</dd>
+      <dt><a href="data/tract_poverty_fifth.csv" download>tract_poverty_fifth.csv</a></dt>
+      <dd>Poverty fifth of each analyzed tract (1 = lowest, 5 = highest).</dd>
+      <dt><a href="data/zone_profile.csv" download>zone_profile.csv</a></dt>
+      <dd>Profile of the residents of each heat zone, weighted by population.</dd>
+      <dt><a href="data/thermometer_tract_temps.csv" download>thermometer_tract_temps.csv</a></dt>
+      <dd>Each tract’s average temperature by Logan temperature band, May–September: heat only.</dd>
+      <dt><a href="data/curve.csv" download>curve.csv</a></dt>
+      <dd>Change in incidents across the range of daily highs, compared with a 61 °F day, by incident type.</dd>
+      <dt><a href="data/effects_per5F.csv" download>effects_per5F.csv</a></dt>
+      <dd>Change per +5 °F, all year and May–September only.</dd>
+      <dt><a href="data/lags.csv" download>lags.csv</a></dt>
+      <dd>Change on a very warm day and on each of the next three days.</dd>
+      <dt><a href="data/timing.csv" download>timing.csv</a></dt>
+      <dd>Change per +5 °F by time of day and day of the week.</dd>
+      <dt><a href="data/summer_extremes.csv" download>summer_extremes.csv</a></dt>
+      <dd>Change on hot days, heat waves and hot nights, May–September.</dd>
+      <dt><a href="data/summer_day_night.csv" download>summer_day_night.csv</a></dt>
+      <dd>The same, for night and daytime incidents separately.</dd>
+      <dt><a href="data/comparisons.csv" download>comparisons.csv</a></dt>
+      <dd>Ratio tests: night vs daytime, and weekends vs weekdays.</dd>
+      <dt><a href="data/threshold_days.csv" download>threshold_days.csv</a></dt>
+      <dd>Change on very hot (90 °F or more) and warm (80 °F or more) days vs other summer days, by incident type, with 95% CI and p.</dd>
+      <dt><a href="data/attributable.csv" download>attributable.csv</a></dt>
+      <dd>Incidents attributable to days warmer than 61 °F, June 2015 to December 2025.</dd>
+      <dt><a href="data/by_poverty_fifth.csv" download>by_poverty_fifth.csv</a></dt>
+      <dd>Heat effect within each poverty fifth of tracts (relative change only).</dd>
+      <dt><a href="data/heat_island_tests.csv" download>heat_island_tests.csv</a></dt>
+      <dd>Tests of a stronger heat effect in hotter places (relative change only).</dd>
+      <dt><a href="data/extra_by_poverty_fifth.csv" download>extra_by_poverty_fifth.csv</a></dt>
+      <dd>By poverty fifth: change per +5 °F (95% CI and simultaneous band), baseline rate and extra incidents per 10,000 residents per 100 days 5 °F warmer (daily high, all year). No gunfire.</dd>
+      <dt><a href="data/extra_q5_minus_q1.csv" download>extra_q5_minus_q1.csv</a></dt>
+      <dd>Extra incidents, highest minus lowest poverty fifth, with 95% CI and p, and the ratio of their baseline rates. No gunfire.</dd>
+      <dt><a href="data/poverty_fifth_tests.csv" download>poverty_fifth_tests.csv</a></dt>
+      <dd>Tests across the poverty fifths (percentage scale): heterogeneity and trend, and the critical value used for the simultaneous bands.</dd>
+      <dt><a href="data/canopy_effect.csv" download>canopy_effect.csv</a></dt>
+      <dd>Change in the heat effect per 1 SD more tree canopy (ratio; below 1 = weaker effect), alone and adjusted for heat-island intensity, density and poverty.</dd>
+      <dt><a href="data/comparison_per_10C.csv" download>comparison_per_10C.csv</a></dt>
+      <dd>Citywide estimates per +5 °F and per 10 °C (18 °F), for comparison with <a class="cite" href="https://doi.org/10.1289/EHP14300" target="_blank" rel="noopener">Choi et al. (2024)<span class="sr"> (opens in a new tab)</span></a>.</dd>
+      <dt><a href="data/zone_landcover.csv" download>zone_landcover.csv</a></dt>
+      <dd>Residents per square mile and land cover in 2019 (% tree canopy, buildings, roads, other paved and impervious) by heat zone and for all tracts.</dd>
+      <dt><a href="data/covid_sensitivity.csv" download>covid_sensitivity.csv</a></dt>
+      <dd>The main results with all days, without 2020, and without the pandemic period (March 10, 2020 to June 15, 2021), with 95% CI and p.</dd>
+      <dt><a href="data/tract_landcover.csv" download>tract_landcover.csv</a></dt>
+      <dd>Land cover in 2019 for each analyzed tract (% tree canopy, buildings, roads, other paved and impervious).</dd>
+      <dt><a href="data/cooling_access.csv" download>cooling_access.csv</a></dt>
+      <dd>Share of residents within two straight-line distances of each kind of cooling space, and the median distance, by heat zone and poverty fifth.</dd>
+      <dt><a href="data/cooling_centers_2026.geojson" download>cooling_centers_2026.geojson</a></dt>
+      <dd>The 2026 cooling centers, with opening and closing hours.</dd>
+      <dt><a href="data/bcyf_centers.geojson" download>bcyf_centers.geojson</a></dt>
+      <dd>BCYF community centers: name, street and neighborhood.</dd>
+      <dt><a href="data/bpl_libraries.geojson" download>bpl_libraries.geojson</a></dt>
+      <dd>Boston Public Library branches: name, street and typical weekday closing hour.</dd>
+    </dl>
+  </section>
+
+  <section aria-labelledby="h-cite">
+    <h2 id="h-cite">How to cite</h2>
+    <div class="cite">
+      <p>Macfadden O. Wicked Hot: How Heat Shapes Safety in Boston. Northeastern University; 2026. https://macfaddenolivia-oss.github.io/wicked-hot-boston/</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-author">
+    <h2 id="h-author">Author</h2>
+    <p>Olivia Macfadden, Northeastern University.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://oliviamacfadden.com/">Olivia Macfadden</a>, Northeastern University</p>
+  <p class="use-line">This site must not be used to target neighborhoods or people for policing or enforcement.
+    <a href="methods.html#responsible-use">Responsible use</a></p>
+  <p class="faq-line"><a href="faq.html">Questions and answers</a></p>
+  <p class="contact-line">Questions or feedback: <span class="em" data-em="macfadden.o|northeastern|edu"><noscript>macfadden.o [at] northeastern [dot] edu</noscript></span></p>
+  <p class="license-line">Text, charts and data downloads © 2026 Olivia Macfadden, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr"> (opens in a new tab)</span></a></p>
+</footer>
+<script defer src="js/data.js?v=2026-12-24c"></script>
+<script defer src="js/methods.js?v=2026-12-24c"></script>
+<script defer src="js/findings-nav.js?v=2026-12-24c"></script>
+<script defer src="js/visual.js?v=2026-12-24c"></script>
+<script defer src="js/nav.js?v=2026-12-24c"></script>
+<script defer src="js/tour.js?v=2026-12-24c"></script>
+</body>
+</html>

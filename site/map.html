@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wicked Hot | Map</title>
+<meta name="description" content="Map of heat zones, night-time temperature and social and health vulnerability across Boston census tracts.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/map.html">
+<meta property="og:site_name" content="Wicked Hot">
+<meta property="og:title" content="Wicked Hot | Map">
+<meta property="og:description" content="Map of heat zones, night-time temperature and social and health vulnerability across Boston census tracts.">
+<meta property="og:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Wicked Hot | Map">
+<meta name="twitter:description" content="Map of heat zones, night-time temperature and social and health vulnerability across Boston census tracts.">
+<meta name="twitter:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta name="twitter:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<link rel="stylesheet" href="assets/maplibre/maplibre-gl.css"
+  integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V">
+<link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/night/moon.webp" as="image" type="image/webp">
+<link rel="preload" href="assets/night/sun.webp" as="image" type="image/webp">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=2026-12-24c">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="index.html" aria-label="Wicked Hot: How heat shapes safety in Boston, home"><img class="sky on-light" src="assets/logo/skyline.svg" alt="" width="260" height="96"><img class="sky on-dark" src="assets/logo/skyline-dark.svg" alt="" width="260" height="96"><span class="wm" aria-hidden="true">W<span class="i">ı<img class="flame on-light" src="assets/logo/flame.svg" alt=""><img class="flame on-dark" src="assets/logo/flame-dark.svg" alt=""></span>cked Hot</span><span class="tagline">How heat shapes safety in Boston</span></a>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav"><svg class="burger" viewBox="0 0 18 14" aria-hidden="true" focusable="false"><path d="M1 1h16M1 7h16M1 13h16"/></svg>Menu</button>
+    <nav aria-label="Pages" id="site-nav">
+      <a href="story.html">Story</a>
+      <a href="main-findings.html">Main findings</a>
+      <a href="policymakers.html">For policymakers</a>
+      <div class="nav-drop has-current">
+        <a class="nav-drop-link" href="explore.html" aria-current="true">Explore</a><button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-explore" aria-label="Explore menu"><svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div class="nav-menu" id="nav-explore">
+          <a href="heat-and-violence.html">Charts by incident type</a>
+          <a href="map.html" aria-current="page">Map</a>
+        </div>
+      </div>
+      <a href="methods.html">Methods and data</a>
+      <a href="report.html">Full report</a>
+      <a href="how-this-was-made.html">How this was made</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="intro">
+    <h1>Map</h1>
+    <p class="subtitle">Where it’s hottest</p>
+    <p>Some parts of Boston stay much warmer than others, by day and by night. Explore the heat layers, swipe
+      between day and night, or drag the thermometer to see how the city differs on cooler and hotter nights and days. Select a census
+      tract <button type="button" class="info-btn" data-info="tract" aria-label="What is a census tract?" aria-haspopup="dialog">?</button>, or look up your area, for details.</p>
+  </div>
+
+  <div class="mode" role="group" aria-label="Map view">
+    <button type="button" data-mode="layers" aria-pressed="true">Heat and vulnerability layers</button>
+    <button type="button" data-mode="swipe" aria-pressed="false">Day vs night</button>
+    <button type="button" data-mode="thermometer" aria-pressed="false">Thermometer</button>
+  </div>
+
+  <div class="map-layout">
+    <section class="controls" aria-label="Map options">
+      <div class="lookup">
+        <label for="area-list">Look up your area</label>
+        <select id="area-list"><option value="">Choose a neighborhood and tract</option></select>
+        <p id="area-status" class="sr" role="status"></p>
+      </div>
+
+      <div class="field" data-show="layers">
+        <div id="quick" class="quick" role="group" aria-label="Color the map by">
+          <button type="button" data-layer="heat_zone" aria-pressed="true">Heat zones</button>
+          <button type="button" data-layer="uhii_mean" aria-pressed="false">Heat island</button>
+          <button type="button" data-layer="ta_3pm_mean" aria-pressed="false">Daytime heat</button>
+          <button type="button" data-layer="ta_3am_mean" aria-pressed="false">3 a.m. heat</button>
+          <button type="button" data-layer="vuln_count" aria-pressed="false">Vulnerability</button>
+          <button type="button" data-layer="poverty_fifth" aria-pressed="false">Poverty</button>
+          <button type="button" data-layer="cooling" aria-pressed="false">Cooling spaces</button>
+        </div>
+        <label for="layer">All layers</label>
+        <select id="layer"></select>
+      </div>
+
+      <div class="therm" data-show="thermometer" hidden>
+        <fieldset>
+          <legend>Temperature</legend>
+          <label><input type="radio" name="measure" value="Night minimum" checked> Night minimum</label>
+          <label><input type="radio" name="measure" value="Daytime maximum"> Daytime maximum</label>
+        </fieldset>
+        <div class="therm-row">
+          <div class="therm-svg"><svg id="thermometer" role="slider" tabindex="0" aria-label="Thermometer: temperature at Logan airport"></svg></div>
+          <div class="therm-read">
+            <p><strong id="therm-temp"></strong> <span id="therm-kind"></span></p>
+            <p id="therm-band"></p>
+            <p id="therm-days" class="note"></p>
+            <p class="note">Drag the thermometer, or use the arrow keys.</p>
+          </div>
+        </div>
+      </div>
+
+      <section class="city" data-show="thermometer" aria-labelledby="city-h" hidden>
+        <h2 id="city-h">Citywide, not by place</h2>
+        <label for="city-type">Type of incident</label>
+        <select id="city-type"></select>
+        <p id="city-label" class="city-label"></p>
+        <p id="city-num" class="city-num"><strong id="city-change"></strong> <span id="city-ci"></span></p>
+        <p id="city-below" hidden></p>
+        <p id="city-few" class="few-label" hidden></p>
+        <p id="city-day" class="note">Change in reported incidents, added up over the day and the next three days. This is an association,
+          from the year-round <a href="heat-and-violence.html#h-curve">temperature curve</a>.</p>
+        <p id="city-night" class="note" hidden>Change in all reported incidents, day and night, added up over the day and the next three days.
+          This is an association. It is one estimate for all hot nights (low of 70 °F or more, May–September), so it does not change with each degree.
+          <a href="heat-and-violence.html#h-daynight">See night and daytime separately</a>.</p>
+      </section>
+
+      <div class="swipe-legends" data-show="swipe" hidden>
+        <section class="legend">
+          <h2><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>Day: air temperature at 3 p.m. <button type="button" class="info-btn" data-info="day" aria-label="About the day layer: 3 p.m., July 22, 2019" aria-haspopup="dialog">?</button></h2>
+          <ul id="legend-day"></ul>
+        </section>
+        <section class="legend" data-theme="dark">
+          <h2><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>Night: air temperature at 3 a.m. <button type="button" class="info-btn" data-info="night" aria-label="About the night layer: 3 a.m., July 22, 2019" aria-haspopup="dialog">?</button></h2>
+          <ul id="legend-night"></ul>
+        </section>
+        <p class="note">Drag the handle on the map, or select it and use the arrow keys. Both sides are modeled for July 22, 2019.
+          <strong>Each side has its own color scale</strong>, so the same color means a different
+          temperature by day and by night.</p>
+        <p class="note"><span class="core-key" aria-hidden="true"></span>Heat-island cores at that hour: areas of at least 5 hectares in the
+          hottest 10% of Boston. The outline is black by day and white by night.</p>
+      </div>
+
+      <div class="legend" data-show="layers thermometer">
+        <h2 id="legend-title"></h2>
+        <ul id="legend"></ul>
+        <p id="layer-note" class="note" aria-live="polite"></p>
+        <p id="day-note" class="note" hidden>By day, this map can look different from the heat-island layer: areas near the harbor, including
+          downtown, are often cooler than places inland. By night the pattern changes: downtown and
+          places near the harbor are warmer than average. The two also measure different things, so their daytime patterns can
+          differ: the heat-island layer models how much warmer each place was than a rural reference in one hot week, while PRISM
+          estimates each day’s high and low temperature.</p>
+      </div>
+
+      <aside class="use" aria-label="Responsible use">
+        <p><strong>Responsible use.</strong> This site shows citywide associations between heat and police-reported incidents. It must not be
+          used to target neighborhoods or people for policing or enforcement. <a href="methods.html#responsible-use">Read the full statement</a>.</p>
+      </aside>
+
+      <fieldset class="core" data-show="layers thermometer">
+        <legend>Heat-island core outline</legend>
+        <label><input type="radio" name="core" value="uhii" checked> Whole week, day and night</label>
+        <label><input type="radio" name="core" value="day"> At 3 p.m.</label>
+        <label><input type="radio" name="core" value="night"> At 3 a.m.</label>
+        <label><input type="radio" name="core" value="none"> None</label>
+        <p class="note"><span class="core-key" aria-hidden="true"></span>Areas of at least 5 hectares in the hottest
+          10% of Boston’s heat-island index, including some outside downtown. The 3 p.m. and 3 a.m. outlines use the temperature
+          at that hour instead of the index.</p>
+      </fieldset>
+
+      <div class="field" data-show="layers">
+        <label class="check"><input type="checkbox" id="hotvuln"> Mark hot tracts with high vulnerability</label>
+        <p class="note"><span class="dot-key" aria-hidden="true"></span>Heat zone 4 or 5, and in Boston’s top
+          fifth on at least three of eight vulnerability measures.</p>
+      </div>
+    </section>
+
+    <div class="map-col">
+    <div class="map-wrap" data-maps="light">
+      <div id="map" role="region" aria-label="Map of Boston census tracts. The same values are in the table below the map."></div>
+      <button type="button" class="side-label day" data-info="day" aria-haspopup="dialog">Day (3 p.m., July 22, 2019) <span class="i" aria-hidden="true">?</span></button>
+      <div id="night-side" data-theme="dark">
+        <div id="map-dark" role="region" aria-label="Night map of Boston census tracts. The same values are in the table below the map."></div>
+        <button type="button" class="side-label night" data-info="night" aria-haspopup="dialog">Night (3 a.m., July 22, 2019) <span class="i" aria-hidden="true">?</span></button>
+      </div>
+      <div id="handle" role="slider" tabindex="0" aria-label="Divider between day and night" aria-valuemin="2" aria-valuemax="98"><span aria-hidden="true">↔</span></div>
+      <div id="tip" hidden></div>
+      <p id="map-message" class="map-message" role="status">Loading map…</p>
+    </div>
+    <section id="area" class="area" aria-label="Your area" hidden>
+      <div id="area-body"></div>
+      <button type="button" id="area-close" class="close" aria-label="Close this card">×</button>
+    </section>
+    </div>
+    <p id="sticky" class="sticky" data-show="thermometer" aria-hidden="true" hidden></p>
+  </div>
+
+  <p class="map-caption" data-show="thermometer" hidden>Every part of the city is hotter on a hot day, but some places are
+    hotter than others. The change in violence is measured citywide, never by place.</p>
+
+  <section class="about">
+    <h2>Reading this map</h2>
+    <ul>
+      <li><strong>Day vs night</strong> compares 3 p.m. and 3 a.m. on one hot day. The hottest places by day are not always the hottest at
+        night.</li>
+      <li><strong>The thermometer</strong> groups summer days (May–September) by the temperature at Logan airport. The map shows how
+        much hotter or cooler each tract was than the Boston average on those same days. Groups with few days give less
+        certain averages.</li>
+      <li><strong>Heat is modeled, not measured at every address.</strong> Values come from the City of Boston’s
+        heat model for the <a class="cite" href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">Boston Heat Resilience Plan (2022)<span class="sr"> (opens in a new tab)</span></a>: one hot week, July 18–24, 2019. The 3 a.m. and 3 p.m. temperatures are for July 22,
+        the day the Heat Plan’s model maps.</li>
+      <li><strong>Heat zones</strong> split the analyzed tracts into five equal groups by their average heat island
+        index. Some blocks are hotter or cooler than their tract’s average.</li>
+      <li>Census and CDC PLACES values are estimates with margins of error, which are not shown here.</li>
+      <li><strong>Gray tracts are not analyzed</strong> because they have fewer than 500 residents or almost no
+        heat data, or they have no value for the chosen layer.</li>
+      <li>These measures describe residents’ circumstances and health needs. They are not a judgment about any place
+        or the people who live there.</li>
+    </ul>
+  </section>
+
+  <section class="table-section">
+    <details id="table-details">
+      <summary>View the map as a table</summary>
+      <p class="note">Values are for the layer selected above. Select a column heading to sort, or a tract to find it on the map.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="table-caption">
+        <table>
+          <caption id="table-caption"></caption>
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="sources">
+    <h2>Sources</h2>
+    <p>Heat: City of Boston. (2022, April). <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">Boston Heat Resilience Plan<span class="sr"> (opens in a new tab)</span></a>. Demographics: American Community Survey 2020–2024 5-year estimates,
+      US Census Bureau. Health and social needs: CDC PLACES, 2025 release. Thermometer: PRISM and NOAA GHCN-Daily (Boston Logan).
+      Boundaries: Census Tracts Boston (2020), Analyze Boston. Neighborhoods: Boston Neighborhood Boundaries Approximated by 2020
+      Census Tracts, Analyze Boston. Land cover: <a href="https://data.boston.gov/dataset/tree-canopy-change-assessment" target="_blank" rel="noopener">City of Boston Canopy Change Assessment<span class="sr"> (opens in a new tab)</span></a>.
+      Cooling spaces: <a href="https://www.boston.gov/departments/emergency-management/keeping-cool-heat" target="_blank" rel="noopener">BCYF Cooling Centers 2026 list<span class="sr"> (opens in a new tab)</span></a>, City of Boston;
+      <a href="https://data.boston.gov/dataset/community-centers" target="_blank" rel="noopener">BCYF community centers<span class="sr"> (opens in a new tab)</span></a>, Analyze Boston (updated May 2018, record modified May 20, 2024);
+      Boston Public Library. (2026, December 2). <a href="https://bpl.bibliocommons.com/v2/locations" target="_blank" rel="noopener">Locations<span class="sr"> (opens in a new tab)</span></a>.
+      <a href="methods.html#h-sources">Full list with links</a>.</p>
+  </section>
+  <p class="page-cite"><span class="pc-label">How to cite this page:</span> Macfadden O. Map. In: Wicked Hot: How Heat Shapes Safety in Boston. Northeastern University; 2026. https://macfaddenolivia-oss.github.io/wicked-hot-boston/map.html</p>
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://oliviamacfadden.com/">Olivia Macfadden</a>, Northeastern University</p>
+  <p class="use-line">This site must not be used to target neighborhoods or people for policing or enforcement.
+    <a href="methods.html#responsible-use">Responsible use</a></p>
+  <p class="faq-line"><a href="faq.html">Questions and answers</a></p>
+  <p class="contact-line">Questions or feedback: <span class="em" data-em="macfadden.o|northeastern|edu"><noscript>macfadden.o [at] northeastern [dot] edu</noscript></span></p>
+  <p class="license-line">Text, charts and data downloads © 2026 Olivia Macfadden, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr"> (opens in a new tab)</span></a></p>
+</footer>
+
+<noscript><p class="noscript">This map needs JavaScript.</p></noscript>
+<script defer src="assets/maplibre/maplibre-gl.js"
+  integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"></script>
+<script defer src="js/data.js?v=2026-12-24c"></script>
+<script defer src="js/info.js?v=2026-12-24c"></script>
+<script defer src="js/map.js?v=2026-12-24c"></script>
+<script defer src="js/visual.js?v=2026-12-24c"></script>
+<script defer src="js/night.js?v=2026-12-24c"></script>
+<script defer src="js/nav.js?v=2026-12-24c"></script>
+<script defer src="js/tour.js?v=2026-12-24c"></script>
+</body>
+</html>

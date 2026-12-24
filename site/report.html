@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wicked Hot | Full report</title>
+<meta name="description" content="Full report: heat, neighborhoods and police-reported violence in Boston, June 2015 to December 2025.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/report.html">
+<meta property="og:site_name" content="Wicked Hot">
+<meta property="og:title" content="Wicked Hot | Full report">
+<meta property="og:description" content="Full report: heat, neighborhoods and police-reported violence in Boston, June 2015 to December 2025.">
+<meta property="og:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Wicked Hot | Full report">
+<meta name="twitter:description" content="Full report: heat, neighborhoods and police-reported violence in Boston, June 2015 to December 2025.">
+<meta name="twitter:image" content="https://macfaddenolivia-oss.github.io/wicked-hot-boston/assets/share-image.jpg">
+<meta name="twitter:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
+<link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/night/moon.webp" as="image" type="image/webp">
+<link rel="preload" href="assets/night/sun.webp" as="image" type="image/webp">
+<link rel="stylesheet" href="css/style.css?v=2026-12-24c">
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <a class="brand" href="index.html" aria-label="Wicked Hot: How heat shapes safety in Boston, home"><img class="sky on-light" src="assets/logo/skyline.svg" alt="" width="260" height="96"><img class="sky on-dark" src="assets/logo/skyline-dark.svg" alt="" width="260" height="96"><span class="wm" aria-hidden="true">W<span class="i">ı<img class="flame on-light" src="assets/logo/flame.svg" alt=""><img class="flame on-dark" src="assets/logo/flame-dark.svg" alt=""></span>cked Hot</span><span class="tagline">How heat shapes safety in Boston</span></a>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="site-nav"><svg class="burger" viewBox="0 0 18 14" aria-hidden="true" focusable="false"><path d="M1 1h16M1 7h16M1 13h16"/></svg>Menu</button>
+    <nav aria-label="Pages" id="site-nav">
+      <a href="story.html">Story</a>
+      <a href="main-findings.html">Main findings</a>
+      <a href="policymakers.html">For policymakers</a>
+      <div class="nav-drop">
+        <a class="nav-drop-link" href="explore.html">Explore</a><button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-explore" aria-label="Explore menu"><svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div class="nav-menu" id="nav-explore">
+          <a href="heat-and-violence.html">Charts by incident type</a>
+          <a href="map.html">Map</a>
+        </div>
+      </div>
+      <a href="methods.html">Methods and data</a>
+      <a href="report.html" aria-current="page">Full report</a>
+      <a href="how-this-was-made.html">How this was made</a>
+    </nav>
+  </div>
+</header>
+
+<!-- Every result number is a [data-r] or [data-n] element, filled from data/ by
+     js/report.js (with the formatters in js/data.js); a title attribute gives its p-value where the file has one.
+     Data-driven statements: "most/all/some/none of their intervals include no change" (3.1) is chosen by noChangeWord() in js/data.js, counting the
+     warm-season rows of effects_per5F.csv for the table's five types whose 95% CI includes no change; "1 in N" (3.1) is
+     100 ÷ the attributable share in attributable.csv, rounded. "Renting, living alone and having no car are most common in
+     the hottest zone" (3.3) stays typed: js/report.js checks it against zone_profile.csv and logs a console warning if it
+     stops being true. -->
+<main id="main" class="article report">
+  <header class="report-head">
+    <p class="kicker">Full report</p>
+    <h1>Heat, neighborhoods and police&#8209;reported violence in Boston, June 2015 to December 2025</h1>
+    <p class="byline">Olivia Macfadden, Northeastern University · <a href="https://oliviamacfadden.com/">oliviamacfadden.com</a></p>
+    <p id="load-error" class="load-error" role="alert" hidden>Some numbers in this report could not be loaded.</p>
+  </header>
+
+  <!-- Contents bar (js/findings-nav.js, shared with Main findings): the report's own section numbers and headings, with
+       subsections nested (a dropdown on hover or focus; while the bar is stuck, a compact second row for the section in view;
+       on phones only the sections, in one row that scrolls sideways). The Day / Night switch sits at the right end. -->
+  <div class="toc-bar">
+  <nav class="toc-nav" aria-label="Contents">
+    <ul>
+      <li><a href="#abstract">Abstract</a></li>
+      <li><a href="#introduction">1. Introduction</a></li>
+      <li><a href="#methods">2. Methods</a>
+        <ul class="toc-sub">
+          <li><a href="#m-data">Data</a></li>
+          <li><a href="#m-design">Design</a></li>
+          <li><a href="#m-models">Models</a></li>
+        </ul></li>
+      <li><a href="#results">3. Results</a>
+        <ul class="toc-sub">
+          <li><a href="#r-warmer">3.1 Warmer days</a></li>
+          <li><a href="#r-nights">3.2 Hot nights</a></li>
+          <li><a href="#r-who">3.3 Who lives in the hottest places</a></li>
+          <li><a href="#r-extra">3.4 Who bears the extra incidents</a></li>
+          <li><a href="#r-canopy">3.5 Tree canopy</a></li>
+          <li><a href="#r-cooling">3.6 Cooling spaces in the evening</a></li>
+        </ul></li>
+      <li><a href="#discussion">4. Discussion</a>
+        <ul class="toc-sub">
+          <li><a href="#limitations">Limitations</a></li>
+          <li><a href="#next-steps">Next steps</a></li>
+        </ul></li>
+      <li><a href="#responsible">5. Responsible use</a></li>
+      <li><a href="#references">References</a></li>
+    </ul>
+  </nav>
+  <div class="report-tools">
+    <div id="mode" class="seg" role="group" aria-label="Page colors">
+      <button type="button" data-mode="light" aria-pressed="true">Day</button>
+      <button type="button" data-mode="dark" aria-pressed="false">Night</button>
+    </div>
+    <p id="mode-status" class="sr" role="status"></p>
+  </div>
+  </div>
+
+  <section class="abstract" aria-labelledby="abstract">
+    <h2 id="abstract">Abstract</h2>
+    <p><strong>Background.</strong> Hot weather has been linked to more violence in many cities, and Boston's heat is not shared equally
+      across neighborhoods. We asked whether warmer days and hot nights are associated with more police-reported violence in Boston,
+      and whether the burden differs by neighborhood poverty and tree canopy.</p>
+    <p><strong>Methods.</strong> We linked Boston Police incident reports and Shots Fired records (June 2015 to December 2025) to daily
+      temperature at Logan Airport. A time-stratified case-crossover design compared each day with other days of the same weekday in
+      the same month and year, using conditional quasi-Poisson models with lags of 0 to 3 days. Tract-level models
+      (<span data-r="count|landcover||tracts"></span> census tracts) tested differences by poverty and 2019 tree canopy. Neighborhood
+      heat came from the City of Boston's 2019 heat maps.</p>
+    <p><strong>Results.</strong> Each 5 °F warmer day was associated with
+      <span data-r="pct|effects|Main (linear, lags 0–3)|Aggravated assault"></span> more aggravated assaults and
+      <span data-r="pct|effects|Main (linear, lags 0–3)|All gunfire"></span> more gunfire incidents. On hot summer nights, the increase
+      in aggravated assault was larger at night than during the day. The percentage rise did not differ clearly by poverty. Because
+      higher-poverty tracts start from higher rates, a warm day adds more aggravated assaults there:
+      <span data-n="extra|Aggravated assault|5|extra"></span> versus <span data-n="extra|Aggravated assault|1|extra"></span> extra
+      aggravated assaults per 10,000 residents per 100 days 5 °F warmer (difference <span data-n="extraDiff|Aggravated assault|diff"></span>,
+      95% CI <span data-n="extraDiff|Aggravated assault|lo"></span> to <span data-n="extraDiff|Aggravated assault|hi"></span>). The heat
+      effect was slightly smaller where tree canopy was greater, though not clearly once heat-island intensity, population density and
+      poverty were taken into account.</p>
+    <p><strong>Conclusions.</strong> Warmer days are associated with more police-reported violence and gunfire in Boston. On hot nights, aggravated assaults, disorder and shooting victims
+      shift toward the night, though daily totals did not clearly rise for most incident types. For aggravated assault, more of the extra incidents
+      occur in the highest-poverty tracts; for other incident types, the difference by poverty was not clear. These are associations in police records, not proof of cause.</p>
+    <p class="to-top"><a href="#top">Back to top</a></p>
+  </section>
+
+  <section aria-labelledby="introduction">
+    <h2 id="introduction">1. Introduction</h2>
+    <p>Heat affects more than health. Studies in many cities find more violence on hotter days: a recent meta-analysis pooled a 9% rise
+      in violent crime per 10 °C (18 °F) (<a class="cite" href="https://doi.org/10.1289/EHP14300" target="_blank" rel="noopener">Choi et al., 2024<span class="sr"> (opens in a new tab)</span></a>),
+      and a review of US cities found positive associations in most studies, though with different definitions and methods
+      (<a class="cite" href="https://doi.org/10.1007/s11524-025-00970-3" target="_blank" rel="noopener">Azan et al., 2025<span class="sr"> (opens in a new tab)</span></a>).</p>
+    <p>Several pathways have been proposed. Discomfort raises irritability and hostile feelings, which can make an argument more likely to
+      turn violent (<a class="cite" href="https://doi.org/10.1016/S0065-2601(00)80004-0" target="_blank" rel="noopener">Anderson et al., 2000<span class="sr"> (opens in a new tab)</span></a>).
+      Warm weather changes what people do, with more time outdoors and more contact with others, but in New York City this explained only
+      a modest share of the link (<a class="cite" href="https://doi.org/10.1093/bjc/azae091" target="_blank" rel="noopener">Thomas et al., 2025<span class="sr"> (opens in a new tab)</span></a>).
+      Hot nights may matter in their own way: higher temperatures are linked to shorter and poorer sleep
+      (<a class="cite" href="https://doi.org/10.1016/j.smrv.2024.101915" target="_blank" rel="noopener">Chevance et al., 2024<span class="sr"> (opens in a new tab)</span></a>),
+      and in nine large US cities the temperature–homicide link appeared stronger at night
+      (<a class="cite" href="https://doi.org/10.1016/j.envint.2020.105992" target="_blank" rel="noopener">Xu et al., 2020<span class="sr"> (opens in a new tab)</span></a>).</p>
+    <p>Boston's heat is not shared equally. Built-up neighborhoods with less tree canopy stay hotter by day and night, and nights in
+      Boston have warmed faster than days
+      (<a class="cite" href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">City of Boston, 2022<span class="sr"> (opens in a new tab)</span></a>).
+      This report asks three questions:</p>
+    <ol>
+      <li>Are warmer days and hot nights associated with more police-reported violence in Boston?</li>
+      <li>Does the burden differ by neighborhood poverty?</li>
+      <li>Is the heat effect smaller where there is more tree canopy?</li>
+    </ol>
+    <p class="to-top"><a href="#top">Back to top</a></p>
+  </section>
+
+  <section aria-labelledby="methods">
+    <h2 id="methods">2. Methods</h2>
+    <p class="see"><a href="methods.html">Full detail on the Methods page →</a></p>
+
+    <h3 id="m-data">Data</h3>
+    <ul>
+      <li><em>Incidents:</em> Boston Police incident reports (Analyze Boston), June 15, 2015 to December 31, 2025: aggravated assault,
+        simple assault, robbery, disorder, vandalism and threats. Gunfire from the Shots Fired data (Boston Regional Intelligence Center),
+        combined with police-reported shootings to give two measures: all gunfire and shooting victims.</li>
+      <li><em>Temperature:</em> daily maximum and minimum at Logan Airport (NOAA); checked against inland stations and PRISM 800 m tract
+        temperatures.</li>
+      <li><em>Neighborhood heat:</em> City of Boston Heat Resilience Plan maps (model week July 18–24, 2019), summarized for
+        <span data-r="count|landcover||tracts"></span> census tracts and grouped into five heat zones.</li>
+      <li><em>Neighborhood characteristics:</em> American Community Survey 2020–2024 and CDC PLACES (2025 release, 2023 and 2022 survey data); 2020 census population; 2019 land
+        cover from the Canopy Change Assessment.</li>
+      <li><em>Cooling spaces:</em> the City of Boston’s 2026 list of BCYF cooling centers, BCYF community centers (Analyze Boston; updated May 2018, record modified May 20, 2024) and Boston
+        Public Library branches. Access was measured as straight-line distance from 2020 census block populations to the nearest space,
+        within <span data-c="within"></span> m, about the half-mile walking distance used in earlier work (<a class="cite" href="https://doi.org/10.1177/00333549221148174" target="_blank" rel="noopener">Adams et al., 2023<span class="sr"> (opens in a new tab)</span></a>). Cooling-center hours
+        come from the city’s 2026 list; library hours are typical weekday hours from the Boston Public Library’s locations page
+        (<a class="cite" href="https://bpl.bibliocommons.com/v2/locations" target="_blank" rel="noopener">Boston Public Library, 2026<span class="sr"> (opens in a new tab)</span></a>).</li>
+    </ul>
+
+    <h3 id="m-design">Design</h3>
+    <p>A time-stratified case-crossover design compares each day with other days of the same weekday in the same month and year.
+      Anything that stays the same over those few weeks, such as population density, housing or policing patterns, cannot explain why
+      hotter days differ from cooler ones.</p>
+
+    <h3 id="m-models">Models</h3>
+    <ul>
+      <li><em>Citywide:</em> conditional quasi-Poisson models with distributed lags of 0 to 3 days, adjusted for rain and public holidays;
+        results per 5 °F warmer and as curves across the full temperature range.</li>
+      <li><em>Summer extremes:</em> hot days (≥ 90 °F), heat waves and hot nights (minimum ≥ 70 °F), May to September, with separate
+        estimates for night (6 p.m. to 6 a.m.) and daytime incidents.</li>
+      <li><em>Neighborhoods:</em> tract × day models with the same design, testing whether the heat effect differs by poverty fifth,
+        density and tree canopy.</li>
+      <li><em>Extra incidents:</em> baseline rate × the percentage increase, per 10,000 residents per 100 days 5 °F warmer, because the
+        same percentage rise means more incidents where rates are higher
+        (<a class="cite" href="https://doi.org/10.3238/arztebl.m2025.0155" target="_blank" rel="noopener">Kowall et al., 2025<span class="sr"> (opens in a new tab)</span></a>).</li>
+      <li><em>Multiple comparisons:</em> formal tests across fifths and simultaneous confidence bands
+        (<a class="cite" href="https://doi.org/10.1007/s11121-011-0221-x" target="_blank" rel="noopener">Wang &amp; Ware, 2013<span class="sr"> (opens in a new tab)</span></a>;
+        <a class="cite" href="https://doi.org/10.1093/aje/kwag174" target="_blank" rel="noopener">Zivich et al., 2026<span class="sr"> (opens in a new tab)</span></a>).
+        Two comparisons were set out in advance: extra aggravated assaults in the highest versus lowest poverty fifth, and the canopy
+        effect on aggravated assault.</li>
+    </ul>
+    <p class="to-top"><a href="#top">Back to top</a></p>
+  </section>
+
+  <section aria-labelledby="results">
+    <h2 id="results">3. Results</h2>
+    <p class="see"><a href="heat-and-violence.html">Charts and all outcomes on Charts by incident type →</a></p>
+
+    <h3 id="r-warmer">3.1 Warmer days</h3>
+    <p>Each 5 °F warmer day was associated with more police-reported violence across the year:</p>
+    <div class="table-wrap">
+      <table class="report-table">
+        <thead>
+          <tr><th scope="col">Incident type</th><th scope="col">Change per 5 °F warmer (95% CI)</th><th scope="col">p</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Aggravated assault</th><td data-r="pct|effects|Main (linear, lags 0–3)|Aggravated assault"></td><td data-r="p|effects|Main (linear, lags 0–3)|Aggravated assault"></td></tr>
+          <tr><th scope="row">Simple assault</th><td data-r="pct|effects|Main (linear, lags 0–3)|Simple assault"></td><td data-r="p|effects|Main (linear, lags 0–3)|Simple assault"></td></tr>
+          <tr><th scope="row">Robbery</th><td data-r="pct|effects|Main (linear, lags 0–3)|Robbery"></td><td data-r="p|effects|Main (linear, lags 0–3)|Robbery"></td></tr>
+          <tr><th scope="row">All gunfire</th><td data-r="pct|effects|Main (linear, lags 0–3)|All gunfire"></td><td data-r="p|effects|Main (linear, lags 0–3)|All gunfire"></td></tr>
+          <tr><th scope="row">Shooting victims</th><td data-r="pct|effects|Main (linear, lags 0–3)|Shooting victims"></td><td data-r="p|effects|Main (linear, lags 0–3)|Shooting victims"></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Within May to September alone the estimates are smaller, and <span data-n="effects|Warm season only (May–Sep)|Aggravated assault;Simple assault;Robbery;All gunfire;Shooting victims|noChange"></span> of their intervals include no change. About 1 in <span data-n="attributable|Aggravated assault|total|oneIn"></span> aggravated
+      assaults, <span data-n="attributable|Aggravated assault|total"></span>, is attributable to days warmer than 61 °F.</p>
+
+    <!-- Very hot and warm days: numbers from threshold_days.csv, filled by fillCooling() in js/data.js -->
+    <p>Some theories predict that aggression falls at very high temperatures, as people try to escape the heat (<a class="cite" href="https://doi.org/10.1016/S0065-2601(00)80004-0" target="_blank" rel="noopener">Anderson et al., 2000<span class="sr"> (opens in a new tab)</span></a>). Field studies more often find a steady rise, and an apparent drop can reflect time of day rather than heat (<a class="cite" href="https://doi.org/10.1037/0022-3514.89.1.62" target="_blank" rel="noopener">Bushman et al., 2005<span class="sr"> (opens in a new tab)</span></a>). For most incident types, including aggravated assault, very hot days (90 °F or more) and warm days (80 °F or more) did not clearly add incidents beyond other summer days. The exceptions were robbery on very hot days (<span data-c="threshold|Robbery|90|est"></span>, 95% CI <span data-c="threshold|Robbery|90|lo"></span> to <span data-c="threshold|Robbery|90|hi"></span>) and simple assault on warm days (<span data-c="threshold|Simple assault|80|est"></span>, 95% CI <span data-c="threshold|Simple assault|80|lo"></span> to <span data-c="threshold|Simple assault|80|hi"></span>).</p>
+
+    <h3 id="r-nights">3.2 Hot nights</h3>
+    <p>On hot summer nights, the increase in aggravated assault was larger at night than during the day (ratio of night to daytime effects
+      <span data-r="ratio|comparisons|Night vs daytime|hot_night|Aggravated assault"></span>). The ratio held with Logan airport and with
+      tract-level temperatures, and pointed the same way, though less clearly, with inland stations. For shooting victims, hot nights were associated with
+      <span data-r="pct|dayNight|Night (18-05)|hot_night|Shooting victims"></span> more shooting victims at night.</p>
+
+    <h3 id="r-who">3.3 Who lives in the hottest places</h3>
+    <p>The hottest heat zone is the densest and most built up: <span data-r="count|landcover|5|residents_per_sqmi"></span> residents per
+      square mile against <span data-r="count|landcover|1|residents_per_sqmi"></span> in the coolest,
+      <span data-n="landcover|pct_canopy|5"></span> tree canopy against <span data-n="landcover|pct_canopy|1"></span>, and
+      <span data-n="landcover|pct_building|5"></span> building cover against <span data-n="landcover|pct_building|1"></span> (2019 land
+      cover). Renting, living alone and having no car are most common in the hottest zone. Density did not explain the heat–violence
+      association.</p>
+    <p>The percentage rise on warm days did not differ clearly between heat islands and elsewhere: for aggravated assault, the ratio of
+      the effect per 5 °F warmer inside the heat-island cores to the effect outside them was
+      <span data-r="ratio|islands|In core vs outside core|Per +5 °F, all year|Aggravated assault"></span>
+      (p = <span data-r="p|islands|In core vs outside core|Per +5 °F, all year|Aggravated assault"></span>). Because their usual rate is
+      higher, heat islands still carry more heat-related aggravated assaults for their population and area.</p>
+
+    <h3 id="r-extra">3.4 Who bears the extra incidents</h3>
+    <p>The percentage rise did not differ clearly by poverty (test across fifths for aggravated assault,
+      p = <span data-r="value|povTests|Aggravated assault|heterogeneity_p"></span>). Because higher-poverty tracts start from about
+      <span data-r="times|extraDiff|Aggravated assault|baseline_ratio"></span> times the rate, a warm day adds more aggravated assaults there:
+      <span data-n="extra|Aggravated assault|5|extra"></span> versus <span data-n="extra|Aggravated assault|1|extra"></span> extra
+      aggravated assaults per 10,000 residents per 100 days 5 °F warmer, a difference of
+      <span data-n="extraDiff|Aggravated assault|diff"></span> (95% CI <span data-n="extraDiff|Aggravated assault|lo"></span> to
+      <span data-n="extraDiff|Aggravated assault|hi"></span>).</p>
+
+    <h3 id="r-canopy">3.5 Tree canopy</h3>
+    <p>For each standard deviation more canopy, the heat effect on aggravated assault was multiplied by
+      <span data-n="canopy|Aggravated assault|Alone|ratio"></span> (95% CI <span data-n="canopy|Aggravated assault|Alone|lo"></span> to
+      <span data-n="canopy|Aggravated assault|Alone|hi"></span>). Allowing the heat effect to vary with heat-island intensity, density and
+      poverty too, the estimate was similar in size (<span data-n="canopy|Aggravated assault|Adjusted (UHII, density, poverty)|ratio"></span>,
+      95% CI <span data-n="canopy|Aggravated assault|Adjusted (UHII, density, poverty)|lo"></span> to
+      <span data-n="canopy|Aggravated assault|Adjusted (UHII, density, poverty)|hi"></span>) but no longer clear.</p>
+
+    <h3 id="r-cooling">3.6 Cooling spaces in the evening</h3>
+    <!-- Numbers from cooling_access.csv and cooling_centers_2026.geojson, filled by fillCooling() in js/data.js -->
+    <p>As in an earlier Boston study (<a class="cite" href="https://doi.org/10.1016/j.joclim.2023.100231" target="_blank" rel="noopener">Sehgal &amp; Sehgal, 2023<span class="sr"> (opens in a new tab)</span></a>), residents of hotter areas live closer to cooling spaces than residents of cooler
+      areas, with little difference by poverty. Across US cities, cooling centers also tend to be in more socially vulnerable areas
+      (<a class="cite" href="https://doi.org/10.1177/00333549221148174" target="_blank" rel="noopener">Adams et al., 2023<span class="sr"> (opens in a new tab)</span></a>). None of the <span data-c="centers"></span> cooling centers on the city’s 2026 list is open after
+      <span data-c="latest"></span> In the hottest heat zone, <span data-c="share|heat_zone|5|BCYF center or library"></span> of residents
+      live within <span data-c="within"></span> m (straight line) of a BCYF center or library, but only
+      <span data-c="share|heat_zone|5|cooling center or library open after 6 pm"></span> near one open after 6 p.m. on a typical weekday
+      (<span data-c="share|pov_q|5|cooling center or library open after 6 pm"></span> in the highest-poverty tracts). In the coolest heat
+      zone, the shares are <span data-c="share|heat_zone|1|BCYF center or library"></span> and
+      <span data-c="share|heat_zone|1|cooling center or library open after 6 pm"></span>.</p>
+    <p class="to-top"><a href="#top">Back to top</a></p>
+  </section>
+
+  <section aria-labelledby="discussion">
+    <h2 id="discussion">4. Discussion</h2>
+    <p>Warmer days are associated with more police-reported violence and gunfire in Boston, in line with studies elsewhere. On hot nights,
+      aggravated assaults, disorder and shooting victims shift toward the night, though daily totals did not clearly rise for most
+      incident types. Converted to the meta-analysis scale, Boston's
+      year-round estimates, except for vandalism, sit at or above the pooled 9% per 10 °C
+      (<a class="cite" href="https://doi.org/10.1289/EHP14300" target="_blank" rel="noopener">Choi et al., 2024<span class="sr"> (opens in a new tab)</span></a>):
+      aggravated assault <span data-r="per10|Main (linear, lags 0–3)|Aggravated assault"></span>, all gunfire
+      <span data-r="per10|Main (linear, lags 0–3)|All gunfire"></span>. The comparison is approximate, because Boston's analysis uses
+      daily maximum temperature and most studies used daily mean.</p>
+    <p>The larger effect at night fits evidence that night-time heat matters and that nights are warming faster than days. The
+      extra-incidents result shows why percentages alone can hide inequity: the percentage rise did not differ clearly by poverty, but
+      because higher-poverty tracts start from higher rates, a warm day adds more aggravated assaults there. The canopy result is consistent with greenness weakening heat's effect on deaths
+      (<a class="cite" href="https://doi.org/10.1016/j.ebiom.2022.104251" target="_blank" rel="noopener">Choi et al., 2022<span class="sr"> (opens in a new tab)</span></a>),
+      but canopy goes with cooler, less built-up places, so these data cannot show that trees themselves made the difference.</p>
+
+    <h3 id="limitations">Limitations</h3>
+    <ul>
+      <li>Police records reflect reporting and enforcement as well as crime
+        (<a class="cite" href="https://doi.org/10.1093/socpro/spaa004" target="_blank" rel="noopener">Brayne &amp; Christin, 2021<span class="sr"> (opens in a new tab)</span></a>);
+        they are not a full count of violence.</li>
+      <li>These are associations, not proof of cause.</li>
+      <li>Daily temperature comes from one station; checks with inland stations and tract temperatures gave similar results.</li>
+      <li>The heat maps describe one week in 2019 and are partly modeled from land cover
+        (<a class="cite" href="https://doi.org/10.3390/cli5020041" target="_blank" rel="noopener">Voelkel &amp; Shandas, 2017<span class="sr"> (opens in a new tab)</span></a>).</li>
+      <li>The modeled air temperature layers represent July 22, 2019, which the Heat Plan's technical appendix describes as the warmest day of its July 18–24 analysis week; Logan's daily records show the week's highest temperatures on July 20 and 21 (97 and 98 °F), with July 22 cooler (84 °F) and rainy. The analysis uses these layers to compare places within the city, so the choice of day matters little for the results.</li>
+      <li>Neighborhood comparisons are at the tract level and describe groups of tracts, not individuals.</li>
+      <li>The data do not say whether incidents happened indoors or outdoors.</li>
+      <li>The police shooting flag changed meaning in 2019; gunfire results use the Shots Fired data instead.</li>
+      <li>Many comparisons were made; only the two set out in advance should be read on their own.</li>
+      <li>The incidents and daily temperatures span June 2015 to December 2025. The heat maps (one hot week in July 2019), land cover (2019) and neighborhood characteristics are single snapshots from particular years, so they may not match conditions in every year studied. The sources also cover slightly different periods: the Census ACS estimates are for 2020–2024, CDC PLACES is its 2025 release (2023 and 2022 survey data), and the tract boundaries, and the population used for extra incidents, are from the 2020 census.</li>
+      <li>Cooling access is measured as straight-line distance, from current locations and hours only. Hours are not known for community
+        centers, summer and weekend library hours may differ, and access is not the same as use. The community center list was last
+        updated in 2018, so some centers may have opened, closed or moved since.</li>
+      <li>In 2020 and 2021, gun violence and some violent crime rose in many US cities, while other offenses fell and people spent more time at home (<a class="cite" href="https://doi.org/10.1111/1745-9133.12557" target="_blank" rel="noopener">Lopez &amp; Rosenfeld, 2021<span class="sr"> (opens in a new tab)</span></a>; <a class="cite" href="https://doi.org/10.1007/s11524-021-00593-4" target="_blank" rel="noopener">Schleimer et al., 2021<span class="sr"> (opens in a new tab)</span></a>; <a class="cite" href="https://doi.org/10.1001/jamanetworkopen.2022.9393" target="_blank" rel="noopener">Sun et al., 2022<span class="sr"> (opens in a new tab)</span></a>).</li>
+      <li>Results were similar when 2020, or the pandemic period (March 2020 to June 2021), was <a href="methods.html#h-covid">left out</a>. The exception was the hot-night night ÷ daytime ratio for shooting victims, which was somewhat smaller and no longer clear without the pandemic period (<span data-n="covid|Hot nights (May–Sep): night ÷ daytime|Shooting victims|excl_pandemic|estimate"></span>, 95% CI <span data-n="covid|Hot nights (May–Sep): night ÷ daytime|Shooting victims|excl_pandemic|lo"></span> to <span data-n="covid|Hot nights (May–Sep): night ÷ daytime|Shooting victims|excl_pandemic|hi"></span>), and was only just clear without 2020 (<span data-n="covid|Hot nights (May–Sep): night ÷ daytime|Shooting victims|excl_2020|estimate"></span>, 95% CI <span data-n="covid|Hot nights (May–Sep): night ÷ daytime|Shooting victims|excl_2020|lo"></span> to <span data-n="covid|Hot nights (May–Sep): night ÷ daytime|Shooting victims|excl_2020|hi"></span>, <span data-n="covid|Hot nights (May–Sep): night ÷ daytime|Shooting victims|excl_2020|p"></span>).</li>
+    </ul>
+
+    <h3 id="next-steps">Next steps</h3>
+    <p>Analyses are ongoing. Possible additions include health outcomes such as emergency calls, air conditioning access, and updated heat
+      maps when the City releases them.</p>
+    <p>Evaluations of Boston’s heat interventions so far have not shown clear health benefits (<a class="cite" href="https://doi.org/10.1016/j.envint.2025.110007" target="_blank" rel="noopener">Black-Ingersoll et al., 2026<span class="sr"> (opens in a new tab)</span></a>), so whether evening
+      cooling would reduce heat-related harms needs testing. Dates of declared heat emergencies and visitor counts could help.</p>
+    <p class="to-policy"><a href="policymakers.html#takeaways">What this means for policy →</a></p>
+    <p class="to-top"><a href="#top">Back to top</a></p>
+  </section>
+
+  <section aria-labelledby="responsible">
+    <h2 id="responsible">5. Responsible use</h2>
+    <p>This report shows no crime by place, and its results should not be used to target policing at particular neighborhoods.
+      <a href="methods.html#responsible-use">Full statement on Methods →</a></p>
+    <p class="to-top"><a href="#top">Back to top</a></p>
+  </section>
+
+  <section class="refs-section" aria-labelledby="references">
+    <h2 id="references">References</h2>
+    <ul class="refs">
+      <li>Adams, Q. H., Chan, E. M. G., Spangler, K. R., Weinberger, K. R., Lane, K. J., Errett, N. A., Hess, J. J., Sun, Y., Wellenius, G. A., &amp; Nori-Sarma, A. (2023). Examining the optimal placement of cooling centers to serve populations at high risk of extreme heat exposure in 81 US cities. <em>Public Health Reports</em>, 138(6), 955–962. <a href="https://doi.org/10.1177/00333549221148174" target="_blank" rel="noopener">https://doi.org/10.1177/00333549221148174<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Anderson, C. A., Anderson, K. B., Dorr, N., DeNeve, K. M., &amp; Flanagan, M. (2000). Temperature and aggression. In Advances in Experimental Social Psychology (Vol. 32, pp. 63–133). Elsevier. <a href="https://doi.org/10.1016/S0065-2601(00)80004-0" target="_blank" rel="noopener">https://doi.org/10.1016/S0065-2601(00)80004-0<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Azan, A., Choi, J., Matthay, E. C., Pezzella, F., Heris, M., Lee, D. C., &amp; Kim, B. (2025). Examining the Association between Heat Exposure and Crime in Cities across the United States: A Scoping Review. Journal of Urban Health, 102(2), 352–378. <a href="https://doi.org/10.1007/s11524-025-00970-3" target="_blank" rel="noopener">https://doi.org/10.1007/s11524-025-00970-3<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Black-Ingersoll, F., Willis, M. D., White, J. S., Grady, S. T., Vrkljan, K. A., Duncan, A., Burrows, K., Oblath, R., &amp; Nori-Sarma, A. (2026). Climate resilience adaptation and psychiatric emergency services utilization during extreme heat in Boston, MA: A difference-in-differences analysis. <em>Environment International</em>, 207, 110007. <a href="https://doi.org/10.1016/j.envint.2025.110007" target="_blank" rel="noopener">https://doi.org/10.1016/j.envint.2025.110007<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Boston Public Library. (2026, December 2). <em>Locations</em>. <a href="https://bpl.bibliocommons.com/v2/locations" target="_blank" rel="noopener">https://bpl.bibliocommons.com/v2/locations<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Brayne, S., &amp; Christin, A. (2021). Technologies of crime prediction: The reception of algorithms in policing and criminal courts. Social Problems, 68(3), 608–624. <a href="https://doi.org/10.1093/socpro/spaa004" target="_blank" rel="noopener">https://doi.org/10.1093/socpro/spaa004<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Bushman, B. J., Wang, M. C., &amp; Anderson, C. A. (2005). Is the curve relating temperature to aggression linear or curvilinear? Assaults and temperature in Minneapolis reexamined. <em>Journal of Personality and Social Psychology</em>, 89(1), 62–66. <a href="https://doi.org/10.1037/0022-3514.89.1.62" target="_blank" rel="noopener">https://doi.org/10.1037/0022-3514.89.1.62<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Chevance, G., Minor, K., Vielma, C., Campi, E., O’Callaghan-Gordo, C., Basagaña, X., Ballester, J., &amp; Bernard, P. (2024). A systematic review of ambient heat and sleep in a warming climate. Sleep Medicine Reviews, 75, 101915. <a href="https://doi.org/10.1016/j.smrv.2024.101915" target="_blank" rel="noopener">https://doi.org/10.1016/j.smrv.2024.101915<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Choi, H. M., Heo, S., Foo, D., Song, Y., Stewart, R., Son, J., &amp; Bell, M. L. (2024). Temperature, crime, and violence: A systematic review and meta-analysis. Environmental Health Perspectives, 132(10), 106001. <a href="https://doi.org/10.1289/EHP14300" target="_blank" rel="noopener">https://doi.org/10.1289/EHP14300<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Choi, H. M., Lee, W., Roye, D., Heo, S., Urban, A., Entezari, A., Vicedo-Cabrera, A. M., Zanobetti, A., Gasparrini, A., Analitis, A., Tobias, A., Armstrong, B., Forsberg, B., Íñiguez, C., Åström, C., Indermitte, E., Lavigne, E., Mayvaneh, F., Acquaotta, F., … Bell, M. L. (2022). Effect modification of greenness on the association between heat and mortality: A multi-city multi-country study. eBioMedicine, 84, 104251. <a href="https://doi.org/10.1016/j.ebiom.2022.104251" target="_blank" rel="noopener">https://doi.org/10.1016/j.ebiom.2022.104251<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>City of Boston. (2022, April). Boston Heat Resilience Plan. <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Kowall, B., Stang, A., &amp; Rathmann, W. (2025). Interaction and effect changes in clinical and epidemiological studies: Part 38 of a series on the evaluation of scientific publications. Deutsches Ärzteblatt International, 122, 663–668. <a href="https://doi.org/10.3238/arztebl.m2025.0155" target="_blank" rel="noopener">https://doi.org/10.3238/arztebl.m2025.0155<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Lopez, E., &amp; Rosenfeld, R. (2021). Crime, quarantine, and the U.S. coronavirus pandemic. <em>Criminology &amp; Public Policy</em>, 20(3), 401–422. <a href="https://doi.org/10.1111/1745-9133.12557" target="_blank" rel="noopener">https://doi.org/10.1111/1745-9133.12557<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Schleimer, J. P., McCort, C. D., Tomsich, E. A., Pear, V. A., De Biasi, A., Buggs, S., Laqueur, H. S., Shev, A. B., &amp; Wintemute, G. J. (2021). Physical distancing, violence, and crime in US cities during the coronavirus pandemic. <em>Journal of Urban Health</em>, 98(6), 772–776. <a href="https://doi.org/10.1007/s11524-021-00593-4" target="_blank" rel="noopener">https://doi.org/10.1007/s11524-021-00593-4<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Sehgal, N. K. R., &amp; Sehgal, A. R. (2023). Spatial access to cooling centers in the city of Boston. <em>The Journal of Climate Change and Health</em>, 11, 100231. <a href="https://doi.org/10.1016/j.joclim.2023.100231" target="_blank" rel="noopener">https://doi.org/10.1016/j.joclim.2023.100231<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Sun, S., Cao, W., Ge, Y., Siegel, M., &amp; Wellenius, G. A. (2022). Analysis of firearm violence during the COVID-19 pandemic in the US. <em>JAMA Network Open</em>, 5(4), e229393. <a href="https://doi.org/10.1001/jamanetworkopen.2022.9393" target="_blank" rel="noopener">https://doi.org/10.1001/jamanetworkopen.2022.9393<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Thomas, C., Jeong, J., &amp; Wolff, K. T. (2025). Testing Routine Activity Theory: Behavioural Pathways Linking Temperature to Crime. The British Journal of Criminology, 65(4), 859–877. <a href="https://doi.org/10.1093/bjc/azae091" target="_blank" rel="noopener">https://doi.org/10.1093/bjc/azae091<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Voelkel, J., &amp; Shandas, V. (2017). Towards systematic prediction of urban heat islands: Grounding measurements, assessing modeling techniques. <em>Climate</em>, 5(2), 41. <a href="https://doi.org/10.3390/cli5020041" target="_blank" rel="noopener">https://doi.org/10.3390/cli5020041<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Wang, R., &amp; Ware, J. H. (2013). Detecting moderator effects using subgroup analyses. Prevention Science, 14(2), 111–120. <a href="https://doi.org/10.1007/s11121-011-0221-x" target="_blank" rel="noopener">https://doi.org/10.1007/s11121-011-0221-x<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Xu, R., Xiong, X., Abramson, M. J., Li, S., &amp; Guo, Y. (2020). Ambient temperature and intentional homicide: A multi-city case-crossover study in the US. Environment International, 143, 105992. <a href="https://doi.org/10.1016/j.envint.2020.105992" target="_blank" rel="noopener">https://doi.org/10.1016/j.envint.2020.105992<span class="sr"> (opens in a new tab)</span></a></li>
+      <li>Zivich, P. N., Cole, S. R., Greifer, N., Montoya, L. M., Kosorok, M. R., &amp; Edwards, J. K. (2026). Confidence regions for multiple outcomes, effect modifiers, and other multiple comparisons. American Journal of Epidemiology, 195(11), 2768–2774. <a href="https://doi.org/10.1093/aje/kwag174" target="_blank" rel="noopener">https://doi.org/10.1093/aje/kwag174<span class="sr"> (opens in a new tab)</span></a></li>
+    
+</ul>
+    <p class="to-top"><a href="#top">Back to top</a></p>
+  </section>
+  <p class="page-cite"><span class="pc-label">How to cite this page:</span> Macfadden O. Heat, neighborhoods and police&#8209;reported violence in Boston, June 2015 to December 2025. In: Wicked Hot: How Heat Shapes Safety in Boston. Northeastern University; 2026. https://macfaddenolivia-oss.github.io/wicked-hot-boston/report.html</p>
+</main>
+
+<footer class="site-footer">
+  <p><a href="https://oliviamacfadden.com/">Olivia Macfadden</a>, Northeastern University</p>
+  <p class="use-line">This site must not be used to target neighborhoods or people for policing or enforcement.
+    <a href="methods.html#responsible-use">Responsible use</a></p>
+  <p class="faq-line"><a href="faq.html">Questions and answers</a></p>
+  <p class="contact-line">Questions or feedback: <span class="em" data-em="macfadden.o|northeastern|edu"><noscript>macfadden.o [at] northeastern [dot] edu</noscript></span></p>
+  <p class="license-line">Text, charts and data downloads © 2026 Olivia Macfadden, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0<span class="sr"> (opens in a new tab)</span></a></p>
+</footer>
+
+<noscript><p class="noscript">The numbers in this report are read from the data files and need JavaScript.</p></noscript>
+<script defer src="js/data.js?v=2026-12-24c"></script>
+<script defer src="js/report.js?v=2026-12-24c"></script>
+<script defer src="js/findings-nav.js?v=2026-12-24c"></script>
+<script defer src="js/visual.js?v=2026-12-24c"></script>
+<script defer src="js/night.js?v=2026-12-24c"></script>
+<script defer src="js/nav.js?v=2026-12-24c"></script>
+<script defer src="js/tour.js?v=2026-12-24c"></script>
+</body>
+</html>

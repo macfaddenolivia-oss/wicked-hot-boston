@@ -1,0 +1,158 @@
+/* Header menu, on every page (styles under "Header menu" in css/style.css). Trial of 2026-12-23; backup of the earlier menu in
+   header_trial_backup_2026-12-23/ in the project root.
+   Menu: Story, Main findings, For policymakers, Explore, Methods and data, Full report, How this was made. The logo links
+   home (accessible name "Wicked Hot: How heat shapes safety in Boston, home", which includes the visible tagline).
+   - Explore: a split button. "Explore" is an ordinary link to explore.html; beside it a small arrow button ("Explore menu")
+     opens a panel with Charts by incident type and Map.
+   The Explore panel (desktop):
+   - Mouse: opens on hover over its item and closes a moment after the pointer leaves; a click on the button opens or closes it.
+   - Touch: a tap on the button opens or closes it; a tap anywhere else closes it.
+   - Keyboard: Enter or Space on the button opens or closes it; Down arrow opens it and moves to the first link; Up and Down
+     arrows, Home and End move between the links; Esc closes it and returns to the button; tabbing out closes it.
+   The arrow's aria-expanded says whether the panel is open.
+   Up to 1139 px (phones, tablets, small laptops; was 820 px until 2026-12-23): the menu is a "Menu" button (aria-expanded) that opens a full-width panel with every page, the
+   two Explore links indented under the "Explore" link. Opening moves focus to the first link; Esc, a tap outside or tabbing
+   out of the panel closes it, and Esc returns focus to the "Menu" button.
+   The header is sticky: this script keeps --hdr (its height) and --sw-h (the height of the switch bar on Charts by incident
+   type) up to date, which the switch bar, the contents bars and in-page
+   links use to sit and land below it, and adds .scrolled once the page has scrolled (translucent, blurred, soft shadow).
+   CURRENT_STYLE picks how the current page is marked: 'pill' (a soft background) or 'line' (a 2px heat-gradient underline).
+   Without this script the panel still opens on hover or keyboard focus (.nav-drop without .ready). */
+'use strict';
+(() => {
+  const CURRENT_STYLE = 'pill';
+  const header = document.querySelector('.site-header');
+  if (!header) return;
+  const root = document.documentElement;
+  header.classList.add(CURRENT_STYLE === 'line' ? 'cur-line' : 'cur-pill');
+
+  // --hdr and .scrolled
+  const setH = () => root.style.setProperty('--hdr', header.offsetHeight + 'px');
+  setH();
+  new ResizeObserver(setH).observe(header);
+  // the sticky switch bar on Charts by incident type: --sw-h, its height, so in-page links land below it too
+  const sw = document.querySelector('main > .switch');
+  if (sw) new ResizeObserver(() => root.style.setProperty('--sw-h', sw.offsetHeight + 'px')).observe(sw);
+  const onScroll = () => header.classList.toggle('scrolled', scrollY > 2);
+  onScroll();
+  addEventListener('scroll', onScroll, { passive: true });
+
+  // The "Menu" button is used up to this width (the full menu does not fit on one line below it); keep in step with the
+  // "Phones, tablets and small laptops" media query in css/style.css
+  const MENU_MAX = 1139;
+  const phone = () => matchMedia(`(max-width: ${MENU_MAX}px)`).matches;
+
+  /* ---------- Desktop dropdowns ---------- */
+  const drops = [...header.querySelectorAll('.nav-drop')].map(drop => {
+    const btn = drop.querySelector('.nav-drop-btn'), menu = drop.querySelector('.nav-menu');
+    const d = { drop, btn, menu, timer: 0, byHover: false };
+    d.links = () => [...menu.querySelectorAll('a')];
+    d.isOpen = () => btn.getAttribute('aria-expanded') === 'true';
+    d.set = (open, { focusButton = false } = {}) => {
+      clearTimeout(d.timer);
+      if (!open) d.byHover = false;
+      if (open) drops.forEach(o => { if (o !== d && o.isOpen()) o.set(false); });
+      btn.setAttribute('aria-expanded', String(open));
+      drop.classList.toggle('open', open);
+      if (!open && focusButton) btn.focus();
+    };
+    drop.classList.add('ready');
+
+    // A click that follows a hover keeps the panel open (the hover already opened it); otherwise it toggles
+    btn.addEventListener('click', () => {
+      if (d.byHover && d.isOpen()) { d.byHover = false; return; }
+      d.set(!d.isOpen());
+    });
+    drop.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'mouse' || phone()) return;
+      clearTimeout(d.timer);
+      if (!d.isOpen()) { d.set(true); d.byHover = true; }
+    });
+    drop.addEventListener('pointerleave', e => {
+      if (e.pointerType !== 'mouse' || phone()) return;
+      clearTimeout(d.timer);
+      d.timer = setTimeout(() => { if (!drop.contains(document.activeElement) || d.byHover) d.set(false); }, 300);
+    });
+    btn.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      d.set(true);
+      d.links()[0]?.focus();
+    });
+    menu.addEventListener('keydown', e => {
+      if (phone()) return;
+      const all = d.links(), i = all.indexOf(document.activeElement);
+      const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (to === undefined || i < 0) return;
+      e.preventDefault();
+      all[(to + all.length) % all.length].focus();
+    });
+    // Esc closes the panel only (stopPropagation keeps it from also ending the presenter tour)
+    drop.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !d.isOpen()) return;
+      e.stopPropagation();
+      d.set(false, { focusButton: true });
+    });
+    drop.addEventListener('focusout', e => { if (!drop.contains(e.relatedTarget)) d.set(false); });
+    return d;
+  });
+  document.addEventListener('pointerdown', e => drops.forEach(d => { if (d.isOpen() && !d.drop.contains(e.target)) d.set(false); }));
+
+  /* ---------- Phone menu ---------- */
+  const mbtn = header.querySelector('.menu-btn'), nav = header.querySelector('#site-nav');
+  if (mbtn && nav) {
+    const isOpen = () => mbtn.getAttribute('aria-expanded') === 'true';
+    const set = (open, { focusButton = false } = {}) => {
+      mbtn.setAttribute('aria-expanded', String(open));
+      header.classList.toggle('menu-open', open);
+      if (open) nav.querySelector('a')?.focus();
+      else if (focusButton) mbtn.focus();
+    };
+    mbtn.addEventListener('click', () => set(!isOpen()));
+    header.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !isOpen()) return;
+      e.stopPropagation();
+      set(false, { focusButton: true });
+    });
+    // tabbing out closes it (a tap on the panel's own background moves focus nowhere and keeps it open)
+    nav.addEventListener('focusout', e => { const t = e.relatedTarget; if (isOpen() && phone() && t && !nav.contains(t) && t !== mbtn) set(false); });
+    document.addEventListener('pointerdown', e => { if (isOpen() && !nav.contains(e.target) && !mbtn.contains(e.target)) set(false); });
+    addEventListener('resize', () => { if (isOpen() && !phone()) set(false); });
+  }
+  addEventListener('resize', () => drops.forEach(d => { if (d.isOpen() && phone()) d.set(false); }));
+})();
+
+/* ---------- Email links ----------
+   The contact address is not written in the HTML (to keep it away from scrapers). Each
+   <span class="em" data-em="user|domain|tld"> becomes a normal email link at page load;
+   without JavaScript its <noscript> shows "user [at] domain [dot] tld". */
+(() => {
+  document.querySelectorAll('span.em[data-em]').forEach(el => {
+    const [u, d, t] = el.dataset.em.split('|');
+    const addr = u + '\u0040' + d + '.' + t;
+    const a = document.createElement('a');
+    a.href = 'mai' + 'lto:' + addr;
+    a.textContent = addr;
+    el.replaceChildren(a);
+  });
+})();
+
+/* ---------- Logo tagline fit ----------
+   The tagline is justified to the logo row's width in CSS. Where the visitor's system font sets it wider than the row, tighten
+   its letter-spacing in small steps until it fits (at most -0.04 em), and check again when fonts load or the window resizes. */
+(() => {
+  const t = document.querySelector('.site-header .tagline');
+  if (!t) return;
+  const fit = () => {
+    t.style.letterSpacing = '';
+    if (!t.offsetParent) return;   // hidden
+    for (let em = 0; t.scrollWidth > t.clientWidth + 0.5 && em > -0.04; ) {
+      em -= 0.005;
+      t.style.letterSpacing = em.toFixed(3) + 'em';
+    }
+  };
+  fit();
+  if (document.fonts) document.fonts.ready.then(fit);
+  addEventListener('resize', fit);
+})();
+

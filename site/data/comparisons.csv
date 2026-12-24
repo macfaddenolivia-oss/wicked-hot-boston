@@ -1,0 +1,51 @@
+source,comparison,exposure,outcome,ratio,lo,hi,p
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,Aggravated assault,1.037408,1.012349,1.063087,0.0032
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,Simple assault,1.018713,1.001045,1.036693,0.038
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,Robbery,1.036321,1.001497,1.072356,0.041
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,Disorder,1.011567,0.960324,1.065545,0.66
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,Vandalism,1.002955,0.984093,1.022178,0.76
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,Threats,0.993849,0.970117,1.018161,0.62
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,Shooting victims,1.024893,0.951907,1.103475,0.51
+"All year, per +5 °F",Night (18-05) vs Daytime (06-17),per5F,All gunfire,0.999549,0.960009,1.040717,0.98
+"All year, per +5 °F",Weekends vs Weekdays,per5F,Aggravated assault,1.010588,0.983886,1.038014,0.44
+"All year, per +5 °F",Weekends vs Weekdays,per5F,Simple assault,0.99532,0.976502,1.014501,0.63
+"All year, per +5 °F",Weekends vs Weekdays,per5F,Robbery,1.012698,0.975684,1.051117,0.51
+"All year, per +5 °F",Weekends vs Weekdays,per5F,Disorder,0.989146,0.935615,1.04574,0.7
+"All year, per +5 °F",Weekends vs Weekdays,per5F,Vandalism,1.024551,1.002669,1.04691,0.028
+"All year, per +5 °F",Weekends vs Weekdays,per5F,Threats,0.989321,0.963276,1.01607,0.43
+"All year, per +5 °F",Weekday night vs Weekday daytime,per5F,Aggravated assault,1.041842,1.011809,1.072767,0.006
+"All year, per +5 °F",Weekday night vs Weekday daytime,per5F,Simple assault,1.023963,1.002329,1.046064,0.03
+"All year, per +5 °F",Weekday night vs Weekday daytime,per5F,Robbery,1.047924,1.006427,1.091131,0.023
+"All year, per +5 °F",Weekday night vs Weekday daytime,per5F,Disorder,1.03963,0.976784,1.106519,0.22
+"All year, per +5 °F",Weekday night vs Weekday daytime,per5F,Vandalism,0.999444,0.976854,1.022556,0.96
+"All year, per +5 °F",Weekday night vs Weekday daytime,per5F,Threats,0.993077,0.965432,1.021514,0.63
+"All year, per +5 °F",Weekend night vs Weekend daytime,per5F,Aggravated assault,1.0207870000000001,0.974993,1.068732,0.38
+"All year, per +5 °F",Weekend night vs Weekend daytime,per5F,Simple assault,1.008305,0.977156,1.040446,0.61
+"All year, per +5 °F",Weekend night vs Weekend daytime,per5F,Robbery,1.004443,0.941166,1.071974,0.89
+"All year, per +5 °F",Weekend night vs Weekend daytime,per5F,Disorder,0.946877,0.855613,1.047876,0.29
+"All year, per +5 °F",Weekend night vs Weekend daytime,per5F,Vandalism,1.005927,0.972105,1.040925,0.73
+"All year, per +5 °F",Weekend night vs Weekend daytime,per5F,Threats,0.998131,0.95166,1.04687,0.94
+Summer (May–Sep),Night vs daytime,hot_day,Aggravated assault,1.133707,0.866923,1.48259,0.36
+Summer (May–Sep),Night vs daytime,hot_day,Simple assault,0.960902,0.791976,1.165861,0.69
+Summer (May–Sep),Night vs daytime,hot_day,Robbery,1.010461,0.697381,1.464095,0.96
+Summer (May–Sep),Night vs daytime,hot_day,Disorder,1.739212,0.953397,3.172716,0.071
+Summer (May–Sep),Night vs daytime,hot_day,Vandalism,0.985795,0.804524,1.207908,0.89
+Summer (May–Sep),Night vs daytime,hot_day,Threats,0.883317,0.678339,1.150236,0.36
+Summer (May–Sep),Night vs daytime,heatwave,Aggravated assault,1.233046,0.919658,1.653226,0.16
+Summer (May–Sep),Night vs daytime,heatwave,Simple assault,0.905113,0.735435,1.113938,0.35
+Summer (May–Sep),Night vs daytime,heatwave,Robbery,0.96672,0.650636,1.436359,0.87
+Summer (May–Sep),Night vs daytime,heatwave,Disorder,1.923039,0.979869,3.774054,0.057
+Summer (May–Sep),Night vs daytime,heatwave,Vandalism,1.084274,0.870649,1.350314,0.47
+Summer (May–Sep),Night vs daytime,heatwave,Threats,0.868644,0.653036,1.155438,0.33
+Summer (May–Sep),Night vs daytime,hot_night,Aggravated assault,1.307281,1.037777,1.646773,0.023
+Summer (May–Sep),Night vs daytime,hot_night,Simple assault,0.948608,0.803025,1.120585,0.53
+Summer (May–Sep),Night vs daytime,hot_night,Robbery,0.930249,0.670097,1.2914,0.67
+Summer (May–Sep),Night vs daytime,hot_night,Disorder,2.042622,1.192082,3.500014,0.0093
+Summer (May–Sep),Night vs daytime,hot_night,Vandalism,0.990743,0.826883,1.187075,0.92
+Summer (May–Sep),Night vs daytime,hot_night,Threats,0.853845,0.678181,1.075008,0.18
+Summer (May–Sep),Night vs daytime,hot_day,Shooting victims,1.455547,0.681131,3.110441,0.33
+Summer (May–Sep),Night vs daytime,hot_day,All gunfire,1.247354,0.804712,1.933476,0.32
+Summer (May–Sep),Night vs daytime,heatwave,Shooting victims,1.662479,0.695666,3.972934,0.25
+Summer (May–Sep),Night vs daytime,heatwave,All gunfire,1.308426,0.808644,2.117096,0.27
+Summer (May–Sep),Night vs daytime,hot_night,Shooting victims,2.13762,1.131662,4.037792,0.019
+Summer (May–Sep),Night vs daytime,hot_night,All gunfire,1.383039,0.935615,2.044426,0.1

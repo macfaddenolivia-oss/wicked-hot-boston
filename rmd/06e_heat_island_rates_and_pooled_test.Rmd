@@ -1,0 +1,349 @@
+---
+title: "06e – Heat islands: crime rates and a combined test of stronger heat effects"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Questions
+
+**Part A – Rates.** Earlier scripts compared incident *counts* inside
+and outside heat islands. Are incidents more common **per resident** and
+**per km²** in heat islands (downtown core, hottest 100 m heat class,
+hottest tract zones)?
+
+**Part B – Combined test.** Separate models hinted that aggravated
+assault responds more strongly to heat inside the heat-island core, but
+no single comparison was significant. Here one model per comparison fits
+the hotter and cooler place together, with **standard errors clustered
+by day** (both places share each day's weather), and estimates the
+difference in the heat effect directly.
+
+- **Pre-specified main test:** aggravated assault, core vs outside,
+  change per +5 °F (lags 0–3), all year.
+- **Secondary:** same for summer hot days, heat waves and hot nights;
+  heat class 5 vs 1–3; heat zones 4–5 vs 1–2; other outcomes. These are
+  many tests; read them as supporting, not confirmatory.
+
+Inputs only read. Outputs to `data/clean/daily/heat_island_tests/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+study_start <- as.Date("2015-06-15")
+study_end   <- as.Date("2025-12-31")
+n_years     <- as.numeric(study_end - study_start + 1) / 365.25
+summer      <- 5:9
+
+f_inc    <- "data/clean/crime/incidents_std.csv.gz"
+f_daily  <- "data/clean/daily/daily_counts_by_group.csv"      # from 06b
+f_wx     <- "data/clean/weather/logan_daily.csv"
+f_tracts <- "data/raw/tracts/census_tracts_boston_2020.json"
+f_zones  <- "data/clean/zones/tract_zones_vulnerability_2020.csv"
+f_core   <- "data/clean/heat/polygons/heat_island_cores_uhii.gpkg"
+f_class  <- "data/clean/heat/polygons/heat_classes_uhii_100m.tif"
+out_dir  <- "data/clean/daily/heat_island_tests"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+outcome_codes <- list(agg_assault = 400:432, simple_assault = 800:802, robbery = 300:381,
+                      disorder = 2400:2405, vandalism = 1400:1402, threats = 2647)
+outcomes <- c(names(outcome_codes), "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+```
+
+# Part A – Rates per resident and per km²
+
+## A1. Census blocks: population, land area, heat-island location
+
+2020 census blocks (population `POP20`, land area `ALAND20`) via
+`tigris`. Each block is assigned to a place by its centroid:
+inside/outside the core, 100 m heat class, and its tract's heat zone.
+Only blocks in Boston's 2020 tracts are kept.
+
+```{r blocks}
+tr20 <- sf::st_read(f_tracts, quiet = TRUE)
+tr_id <- grep("^GEOID", names(tr20), value = TRUE, ignore.case = TRUE)[1]
+boston_tracts <- as.character(tr20[[tr_id]])
+
+blk <- tigris::blocks(state = "MA", county = "Suffolk", year = 2020, progress_bar = FALSE)
+stopifnot("POP20" %in% names(blk), "ALAND20" %in% names(blk))
+blk <- blk |>
+  dplyr::transmute(block = GEOID20, GEOID = substr(GEOID20, 1, 11),
+                   pop = as.numeric(POP20), land_km2 = as.numeric(ALAND20) / 1e6) |>
+  dplyr::filter(GEOID %in% boston_tracts)
+
+cls  <- terra::rast(f_class)
+core <- sf::st_read(f_core, quiet = TRUE) |> sf::st_union()
+cent <- sf::st_point_on_surface(sf::st_transform(blk, sf::st_crs(terra::crs(cls))))
+blk$heat_class <- terra::extract(cls, terra::vect(cent))[, 2]
+blk$in_core    <- as.integer(sf::st_intersects(cent, sf::st_transform(core, sf::st_crs(cent)),
+                                               sparse = FALSE)[, 1])
+zones <- readr::read_csv(f_zones, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::select(GEOID, heat_zone)
+blk <- sf::st_drop_geometry(blk) |> dplyr::left_join(zones, by = "GEOID")
+
+data.frame(blocks = nrow(blk), residents = sum(blk$pop), land_km2 = round(sum(blk$land_km2), 1),
+           blocks_no_heat_class = sum(is.na(blk$heat_class)),
+           residents_in_core = sum(blk$pop[blk$in_core == 1]),
+           land_km2_in_core = round(sum(blk$land_km2[blk$in_core == 1]), 1)) |>
+  knitr::kable()
+```
+
+## A2. Incidents by place
+
+Located incidents, June 15, 2015 – December 31, 2025, one row per
+incident (same outcome definitions as `06b`).
+
+```{r incidents}
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, date, code, shooting,
+                                             heat_class, in_core, heat_zone),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), code = as.integer(code), shooting = shooting == "TRUE",
+                heat_class = as.integer(heat_class), in_core = as.integer(in_core),
+                heat_zone = as.integer(heat_zone)) |>
+  dplyr::filter(date >= study_start, date <= study_end)
+flags <- sapply(outcome_codes, function(cc) as.integer(inc$code %in% cc))
+flags <- cbind(flags, shootings = as.integer(inc$shooting %in% TRUE))
+flag_sum <- rowsum(flags, inc$INCIDENT_NUMBER)
+first <- inc[!duplicated(inc$INCIDENT_NUMBER), c("INCIDENT_NUMBER", "heat_class", "in_core", "heat_zone")]
+incidents <- data.frame(INCIDENT_NUMBER = rownames(flag_sum), flag_sum > 0, check.names = FALSE) |>
+  dplyr::left_join(first, by = "INCIDENT_NUMBER") |>
+  dplyr::filter(!is.na(heat_class))
+cat("Located incidents in the period:", nrow(incidents), "\n")
+```
+
+## A3. Rates and rate ratios
+
+Rate ratio = rate in the hotter place ÷ rate in the cooler place. The
+95% intervals assume Poisson counts and are **too narrow** (incidents
+cluster in space and time); treat them as descriptive.
+
+**Caution on per-resident rates:** the downtown core has many workers,
+visitors and night-time visitors but relatively few residents, so
+per-resident rates there are inflated. Per-km² rates avoid this but
+reflect how built-up an area is.
+
+```{r rates}
+place_sets <- list(
+  core  = list(var = "in_core",    groups = list("Outside core" = 0, "In core" = 1)),
+  class = list(var = "heat_class", groups = list("Heat class 1-3" = 1:3, "Heat class 4" = 4, "Heat class 5" = 5)),
+  zone  = list(var = "heat_zone",  groups = list("Heat zones 1-2" = 1:2, "Heat zone 3" = 3, "Heat zones 4-5" = 4:5)))
+
+rates <- dplyr::bind_rows(lapply(names(place_sets), function(s) {
+  ps <- place_sets[[s]]
+  dplyr::bind_rows(lapply(names(ps$groups), function(g) {
+    vals <- ps$groups[[g]]
+    b <- blk[blk[[ps$var]] %in% vals, ]
+    i <- incidents[incidents[[ps$var]] %in% vals, ]
+    dplyr::bind_rows(lapply(outcomes, function(o) data.frame(
+      set = s, place = g, outcome = o, incidents = sum(i[[o]]),
+      residents = sum(b$pop), land_km2 = sum(b$land_km2))))
+  }))
+})) |>
+  dplyr::mutate(per_1000_residents_yr = 1000 * incidents / residents / n_years,
+                per_km2_yr = incidents / land_km2 / n_years)
+
+rates |>
+  dplyr::mutate(outcome = outcome_labels[outcome],
+                per_1000_residents_yr = round(per_1000_residents_yr, 2),
+                per_km2_yr = round(per_km2_yr, 1), land_km2 = round(land_km2, 1)) |>
+  dplyr::select(outcome, place, incidents, residents, land_km2, per_1000_residents_yr, per_km2_yr) |>
+  knitr::kable(caption = "Incidents per 1,000 residents per year and per km² per year")
+readr::write_csv(rates, file.path(out_dir, "rates_by_place.csv"))
+
+rr <- function(hot, cool) {
+  h <- dplyr::filter(rates, place == hot); c <- dplyr::filter(rates, place == cool)
+  x <- dplyr::inner_join(h, c, by = "outcome", suffix = c("_h", "_c"))
+  se <- sqrt(1 / x$incidents_h + 1 / x$incidents_c)
+  r1 <- x$per_1000_residents_yr_h / x$per_1000_residents_yr_c
+  r2 <- x$per_km2_yr_h / x$per_km2_yr_c
+  data.frame(comparison = paste(hot, "vs", cool), outcome = outcome_labels[x$outcome],
+             per_resident = sprintf("%.2f (%.2f to %.2f)", r1, r1 * exp(-1.96 * se), r1 * exp(1.96 * se)),
+             per_km2 = sprintf("%.2f (%.2f to %.2f)", r2, r2 * exp(-1.96 * se), r2 * exp(1.96 * se)))
+}
+dplyr::bind_rows(rr("In core", "Outside core"), rr("Heat class 5", "Heat class 1-3"),
+                 rr("Heat zones 4-5", "Heat zones 1-2")) |>
+  knitr::kable(caption = "Rate ratios, hotter vs cooler place (descriptive)")
+```
+
+# Part B – Combined test: is the heat effect stronger in heat islands?
+
+## B1. Model data
+
+Daily counts for the hotter and cooler place (from `06b`), stacked.
+Lagged exposures (lags 0–3) are built on the full daily weather series.
+
+```{r model-data}
+daily <- readr::read_csv(f_daily, col_types = readr::cols(date = "D", group = "c", .default = "d"))
+combine <- function(groups, label) daily |>
+  dplyr::filter(group %in% groups) |>
+  dplyr::group_by(date) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), ~ sum(.x)), .groups = "drop") |>
+  dplyr::mutate(place = label)
+places <- list(
+  core  = list(hot = combine("In heat-island core", "hot"), cool = combine("Outside core", "cool"),
+               label = "In core vs outside core"),
+  class = list(hot = combine("Heat class 5", "hot"), cool = combine("Heat class 1-3", "cool"),
+               label = "Heat class 5 vs 1-3"),
+  zone  = list(hot = combine(c("Heat zone 4", "Heat zone 5"), "hot"),
+               cool = combine(c("Heat zone 1", "Heat zone 2"), "cool"),
+               label = "Heat zones 4-5 vs 1-2"))
+
+run_len <- function(hot) { hot[is.na(hot)] <- FALSE; r <- rle(hot); rep(ifelse(r$values, r$lengths, 0L), r$lengths) }
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |>
+  dplyr::arrange(date) |>
+  dplyr::mutate(tmax5 = tmax_f / 5,                       # coefficients = per +5 °F
+                hot_day = as.integer(tmax_f >= 90),
+                heatwave = as.integer(run_len(tmax_f >= 90) >= 2),
+                hot_night = as.integer(tmin_f >= 70))
+for (v in c("tmax5", "hot_day", "heatwave", "hot_night")) for (l in 0:3)
+  wx[[paste0(v, "_l", l)]] <- dplyr::lag(wx[[v]], l)
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+stack <- function(pl) {
+  dplyr::bind_rows(pl$hot, pl$cool) |>
+    dplyr::filter(date >= study_start, date <= study_end) |>
+    dplyr::left_join(wx, by = "date") |>
+    dplyr::mutate(hot = as.integer(place == "hot"),
+                  year = format(date, "%Y"), month = as.integer(format(date, "%m")),
+                  dow = format(date, "%u"),
+                  stratum = paste(place, year, month, dow, sep = "-"),   # place-specific strata
+                  holiday = as.integer(date %in% holidays))
+}
+```
+
+## B2. Model
+
+For each outcome and exposure: conditional Poisson (stratum fixed
+effects for place × year × month × weekday), with the exposure at lags
+0–3 and the same lags × "hotter place". The **cumulative difference**
+(sum of the interaction terms) is the extra heat effect in the hotter
+place, expressed as a ratio of relative risks. Standard errors are
+clustered by **date**, which accounts for both places sharing each day.
+
+```{r model}
+fit_pooled <- function(d, outcome, expo, months) {
+  d <- dplyr::filter(d, month %in% months, !is.na(.data[[outcome]]))
+  lag_vars <- paste0(expo, "_l", 0:3)
+  for (v in lag_vars) d[[paste0(v, "_hot")]] <- d[[v]] * d$hot
+  int_vars <- paste0(lag_vars, "_hot")
+  d$prcp_hot <- d$prcp_in * d$hot; d$hol_hot <- d$holiday * d$hot
+  d$y <- d[[outcome]]
+  f <- stats::as.formula(paste("y ~", paste(c(lag_vars, int_vars, "prcp_in", "prcp_hot",
+                                                "holiday", "hol_hot"), collapse = " + "),
+                               "| stratum"))
+  m <- fixest::fepois(f, data = d, cluster = ~ date, notes = FALSE)
+  b <- coef(m); V <- vcov(m)
+  sum_eff <- function(vars) {
+    w <- as.numeric(names(b) %in% vars)
+    c(est = sum(b * w), se = sqrt(as.numeric(t(w) %*% V %*% w)))
+  }
+  cool  <- sum_eff(lag_vars)
+  diff  <- sum_eff(int_vars)
+  hotv  <- sum_eff(c(lag_vars, int_vars))
+  data.frame(cool_rr = exp(cool["est"]), hot_rr = exp(hotv["est"]),
+             ratio = exp(diff["est"]),
+             ratio_lo = exp(diff["est"] - 1.96 * diff["se"]),
+             ratio_hi = exp(diff["est"] + 1.96 * diff["se"]),
+             p = 2 * pnorm(-abs(diff["est"] / diff["se"])), row.names = NULL)
+}
+
+exposures <- list("Per +5 °F, all year"           = list(expo = "tmax5",     months = 1:12),
+                  "Hot day ≥ 90 °F, summer"       = list(expo = "hot_day",   months = summer),
+                  "Heat wave ≥ 2 days, summer"    = list(expo = "heatwave",  months = summer),
+                  "Hot night min ≥ 70 °F, summer" = list(expo = "hot_night", months = summer))
+```
+
+## B3. Main test: aggravated assault, core vs outside, per +5 °F
+
+```{r main-test}
+d_core <- stack(places$core)
+main <- fit_pooled(d_core, "agg_assault", "tmax5", 1:12)
+data.frame(outside_core = sprintf("%+.1f%%", 100 * (main$cool_rr - 1)),
+           in_core      = sprintf("%+.1f%%", 100 * (main$hot_rr - 1)),
+           ratio = sprintf("%.3f (%.3f to %.3f)", main$ratio, main$ratio_lo, main$ratio_hi),
+           p = signif(main$p, 2)) |>
+  knitr::kable(caption = "Aggravated assault, change per +5 °F (lags 0–3); ratio > 1 = stronger in the core")
+```
+
+## B4. All comparisons, outcomes and exposures (secondary)
+
+```{r all-tests}
+res <- dplyr::bind_rows(lapply(names(places), function(pn) {
+  d <- stack(places[[pn]])
+  dplyr::bind_rows(lapply(names(exposures), function(e) {
+    ex <- exposures[[e]]
+    dplyr::bind_rows(lapply(outcomes, function(o) {
+      if (mean(d[[o]][d$hot == 1 & d$month %in% ex$months], na.rm = TRUE) < 0.15 ||
+          mean(d[[o]][d$hot == 0 & d$month %in% ex$months], na.rm = TRUE) < 0.15) return(NULL)
+      r <- tryCatch(fit_pooled(d, o, ex$expo, ex$months), error = function(err) NULL)
+      if (is.null(r)) return(NULL)
+      cbind(comparison = places[[pn]]$label, exposure = e, outcome = outcome_labels[o], r)
+    }))
+  }))
+}))
+readr::write_csv(res, file.path(out_dir, "pooled_tests.csv"))
+
+res |>
+  dplyr::mutate(cooler = sprintf("%+.1f%%", 100 * (cool_rr - 1)),
+                hotter = sprintf("%+.1f%%", 100 * (hot_rr - 1)),
+                ratio_ci = sprintf("%.2f (%.2f to %.2f)", ratio, ratio_lo, ratio_hi),
+                p = signif(p, 2)) |>
+  dplyr::select(comparison, exposure, outcome, cooler, hotter, ratio_ci, p) |>
+  knitr::kable(caption = "Heat effect in hotter vs cooler place (lags 0–3); ratio > 1 = stronger where hotter")
+
+cat("Tests with p < 0.05:", sum(res$p < 0.05), "of", nrow(res),
+    "(about", round(0.05 * nrow(res)), "expected by chance alone)\n")
+```
+
+```{r plot, fig.height = 9}
+ggplot(res, aes(ratio, outcome)) +
+  geom_vline(xintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(xmin = ratio_lo, xmax = ratio_hi,
+                      colour = outcome == "Aggravated assault"), size = 0.25) +
+  facet_grid(comparison ~ exposure, scales = "free_x") +
+  scale_x_log10() +
+  scale_colour_manual(values = c(`TRUE` = "#cb181d", `FALSE` = "grey40"), guide = "none") +
+  labs(x = "Ratio of heat effects, hotter ÷ cooler place (log scale)", y = NULL) +
+  theme_minimal(base_size = 9)
+```
+
+## Outputs
+
+```{r outputs}
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

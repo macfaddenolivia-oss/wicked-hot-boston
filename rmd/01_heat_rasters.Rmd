@@ -1,0 +1,399 @@
+---
+title: "01 – Heat Plan rasters: checks and tract summaries"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## What this script does
+
+**Input (read-only):** the four Boston Heat Resilience Study rasters in
+`data/raw/heat/heatplan_2019/` (modeled for July 18–24, 2019 by Klimaat
+Consulting for the City of Boston / Sasaki), and census tract boundaries in
+`data/raw/tracts/`.
+
+**It does:**
+
+1. Read each raster and report its coordinate system, cell size, extent,
+   no-data value and embedded metadata.
+2. Summarise the values and flag anything implausible (it does **not** change
+   or drop any values).
+3. Map each layer for a visual check.
+4. Save a ~100 m version of each layer (the model's true resolution) to
+   `data/clean/heat/`.
+5. If tract files are present: compute tract-level summaries (area-weighted
+   mean, median, 90th percentile, SD, coverage) for 2010 and/or 2020 tracts and
+   save them as CSVs in `data/clean/heat/`.
+
+**It never writes to `data/raw/`.** Tracts are reprojected to the rasters'
+coordinate system, never the other way around, so the heat values are not
+resampled for the tract summaries.
+
+**Notes from the technical memo (docs/10_Appendix.pdf):**
+
+- The model runs at **100 m**; the files were resampled to ~10 m with bilinear
+  interpolation for display only.
+- `ta_3pm` and `ta_3am` are single hours (3pm, 3am) on the warmest day of the
+  week (July 22, 2019).
+- `uhii` uses the whole week: average daily temperature above the rural
+  reference (°F; "div24" = degree-hours divided by 24).
+- `heat_hrs` = hours in the week with heat index > 95°F on days whose low
+  stayed ≥ 75°F (expected range roughly 25–36 h).
+
+```{r setup, include = FALSE}
+# Project root: every path below is relative to this folder
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 7, fig.height = 6)
+```
+
+## 0. Packages
+
+```{r packages}
+pkgs <- c("terra", "sf", "exactextractr", "dplyr", "tidyr", "readr", "ggplot2")
+missing <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(missing) > 0) {
+  stop("Please install first: install.packages(c(",
+       paste0('"', missing, '"', collapse = ", "), "))")
+}
+invisible(lapply(pkgs, library, character.only = TRUE))
+```
+
+## 1. Paths and file check
+
+```{r paths}
+raw_heat  <- "data/raw/heat/heatplan_2019"
+raw_tract <- "data/raw/tracts"
+out_dir   <- "data/clean/heat"
+
+# Safety: outputs must never go into data/raw
+stopifnot(!grepl("data/raw", out_dir, fixed = TRUE))
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+layers <- c(
+  ta_3pm   = "Ta_3pm_cb_prj_city.tif",
+  ta_3am   = "Ta_3am_cb_prj_city.tif",
+  uhii     = "UHII_CB_prj_div24_city.tif",
+  heat_hrs = "HeatEventHours_cb_prj_city.tif"
+)
+paths <- setNames(file.path(raw_heat, layers), names(layers))
+
+data.frame(layer = names(paths), file = paths, exists = file.exists(paths))
+stopifnot(all(file.exists(paths)))
+
+r_list <- lapply(paths, terra::rast)
+```
+
+## 2. Raster metadata
+
+```{r metadata}
+meta <- dplyr::bind_rows(lapply(names(r_list), function(n) {
+  r  <- r_list[[n]]
+  cr <- terra::crs(r, describe = TRUE)
+  e  <- as.vector(terra::ext(r))
+  data.frame(
+    layer       = n,
+    crs_code    = paste(cr$authority, cr$code),
+    crs_name    = cr$name,
+    cell_x      = terra::res(r)[1],
+    cell_y      = terra::res(r)[2],
+    cell_m      = round(terra::res(r)[1] * 0.3048006, 2),  # EPSG:2249 is in US feet
+    ncol        = terra::ncol(r),
+    nrow        = terra::nrow(r),
+    xmin = e[1], xmax = e[2], ymin = e[3], ymax = e[4],
+    n_bands     = terra::nlyr(r),
+    datatype    = terra::datatype(r),
+    nodata_flag = terra::NAflag(r)
+  )
+}))
+knitr::kable(meta, digits = 2)
+```
+
+**Check:** all layers should be EPSG:2249 (NAD83 / Massachusetts Mainland, US
+feet), one band, cells of roughly 10 m.
+
+Do the four layers share the exact same grid?
+
+```{r same-grid}
+sapply(r_list[-1], function(r) terra::compareGeom(r_list[[1]], r, stopOnError = FALSE))
+```
+
+If any are `FALSE`, the layers are handled separately below (no resampling to
+force them onto one grid).
+
+### Embedded metadata (units, no-data, statistics)
+
+```{r embedded-metadata}
+for (n in names(paths)) {
+  cat("\n====", n, "====\n")
+  aux <- paste0(paths[n], ".aux.xml")
+  if (file.exists(aux)) {
+    lines <- readLines(aux, warn = FALSE)
+    keep  <- grep("NoData|STATISTICS|Unit|Description", lines, value = TRUE)
+    cat(trimws(keep), sep = "\n")
+  }
+  xmlf <- paste0(paths[n], ".xml")
+  if (file.exists(xmlf)) {
+    txt <- gsub("<[^>]+>", " ", paste(readLines(xmlf, warn = FALSE), collapse = " "))
+    cat("\nmetadata text:", gsub("\\s+", " ", txt), "\n")
+  }
+}
+```
+
+## 3. Value summaries and plausibility flags
+
+```{r value-summary}
+val_summary <- dplyr::bind_rows(lapply(names(r_list), function(n) {
+  v <- terra::values(r_list[[n]], mat = FALSE)
+  data.frame(
+    layer  = n,
+    n_cells = length(v),
+    n_na    = sum(is.na(v)),
+    pct_na  = round(100 * mean(is.na(v)), 1),
+    min     = min(v, na.rm = TRUE),
+    p01     = unname(quantile(v, 0.01, na.rm = TRUE)),
+    median  = median(v, na.rm = TRUE),
+    mean    = mean(v, na.rm = TRUE),
+    p99     = unname(quantile(v, 0.99, na.rm = TRUE)),
+    max     = max(v, na.rm = TRUE),
+    # Sentinel values that should have been no-data (e.g. -9999, 3.4e38)
+    n_extreme = sum(abs(v) > 1e6 | v == -9999, na.rm = TRUE)
+  )
+}))
+knitr::kable(val_summary, digits = 2)
+```
+
+Generous plausibility bounds, based on the memo (airport peak ≈ 97°F on July
+21–22, 2019). Values outside are **counted, not changed**.
+
+```{r plausibility}
+bounds <- data.frame(
+  layer = c("ta_3pm", "ta_3am", "uhii", "heat_hrs"),
+  lo    = c(70,  60,  -5,   0),
+  hi    = c(115, 95,  20, 168)   # 168 = hours in a week
+)
+
+flags <- dplyr::bind_rows(lapply(seq_len(nrow(bounds)), function(i) {
+  v <- terra::values(r_list[[bounds$layer[i]]], mat = FALSE)
+  data.frame(
+    layer       = bounds$layer[i],
+    expected    = paste0(bounds$lo[i], " to ", bounds$hi[i]),
+    n_below     = sum(v < bounds$lo[i], na.rm = TRUE),
+    n_above     = sum(v > bounds$hi[i], na.rm = TRUE)
+  )
+}))
+knitr::kable(flags)
+```
+
+If counts are non-zero, check the units in the metadata above before going
+further (e.g. °C instead of °F).
+
+### Floors and plateaus
+
+The minimums are suspiciously round (3am = 79.0, UHII = 0, heat hours = 20),
+and the heat-hours histogram has one tall spike. This checks how many cells sit
+exactly at the minimum and at the single most common value, which would point
+to values being clipped or set to a constant during processing. Nothing is
+changed.
+
+```{r floors-plateaus}
+floors <- dplyr::bind_rows(lapply(names(r_list), function(n) {
+  v  <- terra::values(r_list[[n]], mat = FALSE)
+  v  <- v[!is.na(v)]
+  mn <- min(v)
+  tab  <- sort(table(round(v, 2)), decreasing = TRUE)
+  data.frame(
+    layer          = n,
+    min_value      = mn,
+    n_at_min       = sum(v == mn),
+    pct_at_min     = round(100 * mean(v == mn), 2),
+    modal_value    = as.numeric(names(tab)[1]),
+    pct_at_modal   = round(100 * as.numeric(tab[1]) / length(v), 2)
+  )
+}))
+knitr::kable(floors)
+```
+
+Where are the modal heat-hours cells? (A large single-value block suggests a
+model threshold, not real uniformity.)
+
+```{r plateau-map, fig.height = 6}
+hh   <- r_list[["heat_hrs"]]
+mode_hh <- floors$modal_value[floors$layer == "heat_hrs"]
+terra::plot(abs(hh - mode_hh) < 0.005, col = c("grey90", "darkred"),
+            legend = FALSE, axes = FALSE,
+            main = paste0("Cells at the modal heat-hours value (", mode_hh, " h) in red"))
+```
+
+### Distributions
+
+```{r histograms, fig.height = 5}
+set.seed(2019)
+samp <- dplyr::bind_rows(lapply(names(r_list), function(n) {
+  s <- terra::spatSample(r_list[[n]], size = 50000, method = "random",
+                         na.rm = TRUE, as.df = TRUE)
+  data.frame(layer = n, value = s[[1]])
+}))
+
+ggplot(samp, aes(value)) +
+  geom_histogram(bins = 60) +
+  facet_wrap(~ layer, scales = "free") +
+  labs(x = NULL, y = "cells (random sample of 50,000)") +
+  theme_minimal()
+```
+
+## 4. Maps
+
+```{r maps, fig.height = 9, fig.width = 9}
+op <- par(mfrow = c(2, 2), mar = c(1, 1, 3, 4))
+titles <- c(ta_3pm   = "Air temp 3pm, Jul 22 2019",
+            ta_3am   = "Air temp 3am, Jul 22 2019",
+            uhii     = "Urban heat island index (week)",
+            heat_hrs = "Heat event hours (week)")
+for (n in names(r_list)) {
+  terra::plot(r_list[[n]], main = titles[n], axes = FALSE,
+              col = rev(hcl.colors(50, "YlOrRd")))
+}
+par(op)
+```
+
+## 5. Save ~100 m versions
+
+The 10 m cells are interpolated from 100 m model cells, so neighbouring 10 m
+cells are not independent. Averaging back to ~100 m gives a file at the
+model's real resolution (useful for the website and for any cell-level
+analysis). The new grid is close to, but not exactly aligned with, the
+original model grid.
+
+```{r aggregate-100m}
+agg_info <- dplyr::bind_rows(lapply(names(r_list), function(n) {
+  r    <- r_list[[n]]
+  fact <- round((100 / 0.3048006) / terra::res(r)[1])   # 100 m in US feet / cell size
+  r100 <- terra::aggregate(r, fact = fact, fun = "mean", na.rm = TRUE)
+  f    <- file.path(out_dir, paste0(n, "_100m.tif"))
+  terra::writeRaster(r100, f, overwrite = TRUE)
+  data.frame(layer = n, factor = fact,
+             cell_m = round(terra::res(r100)[1] * 0.3048006, 1), file = f)
+}))
+knitr::kable(agg_info)
+```
+
+## 6. Tract summaries
+
+```{r find-tracts}
+tract_files <- list.files(raw_tract, pattern = "\\.(shp|geojson|json)$",
+                          full.names = TRUE, recursive = TRUE)
+tract_files
+has_tracts <- length(tract_files) > 0
+if (!has_tracts) message("No tract files found in ", raw_tract,
+                         " – skipping section 6. Add them and re-knit.")
+```
+
+```{r tract-function, eval = has_tracts}
+summarise_tracts <- function(path, label) {
+  tr <- sf::st_read(path, quiet = TRUE)
+
+  id_col <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+  if (is.na(id_col)) stop("No GEOID column in ", path, ". Columns: ",
+                          paste(names(tr), collapse = ", "))
+
+  # Reproject the tracts (not the rasters)
+  tr <- sf::st_transform(tr, sf::st_crs(terra::crs(r_list[[1]])))
+  tr <- sf::st_make_valid(tr)
+
+  out <- data.frame(GEOID = as.character(tr[[id_col]]),
+                    area_ft2 = as.numeric(sf::st_area(tr)))
+
+  for (n in names(r_list)) {
+    s <- exactextractr::exact_extract(
+      r_list[[n]], tr,
+      fun = c("mean", "median", "quantile", "stdev", "count"),
+      quantiles = 0.9, progress = FALSE
+    )
+    nm <- names(s)
+    nm <- sub("^q90$", "p90", nm)
+    nm <- sub("^stdev$", "sd", nm)
+    nm <- sub("^count$", "ncells", nm)      # coverage-weighted cell count
+    names(s) <- paste0(n, "_", nm)
+    out <- cbind(out, s)
+
+    cell_area <- prod(terra::res(r_list[[n]]))
+    out[[paste0(n, "_coverage_pct")]] <-
+      round(100 * out[[paste0(n, "_ncells")]] * cell_area / out$area_ft2, 1)
+  }
+
+  # Flag (do not drop) tracts with little raster coverage, e.g. mostly water
+  out$low_coverage <- out$uhii_coverage_pct < 50
+  out$tract_vintage <- label
+  out
+}
+```
+
+```{r run-tracts, eval = has_tracts}
+results <- list()
+for (f in tract_files) {
+  label <- if (grepl("2020", f)) "2020" else if (grepl("2010", f)) "2010" else basename(f)
+  cat("\nProcessing", f, "as", label, "\n")
+  results[[label]] <- summarise_tracts(f, label)
+  out_file <- file.path(out_dir, paste0("heat_tracts_", label, ".csv"))
+  readr::write_csv(results[[label]], out_file)
+  cat("Saved", nrow(results[[label]]), "tracts to", out_file, "\n")
+}
+
+lapply(results, function(d) data.frame(
+  n_tracts = nrow(d),
+  n_low_coverage = sum(d$low_coverage, na.rm = TRUE),
+  n_missing_uhii = sum(is.na(d$uhii_mean))
+))
+```
+
+### Sanity check: do the layers relate as the memo says?
+
+Expect `uhii` and `ta_3am` to be strongly positive. `ta_3pm` may relate more
+weakly, because the dense core is shaded (cooler) in the afternoon but the
+hottest place at night.
+
+```{r tract-correlations, eval = has_tracts}
+for (label in names(results)) {
+  d <- results[[label]]
+  d <- d[!d$low_coverage, ]
+  cat("\nTracts", label, "(excluding low coverage), n =", nrow(d), "\n")
+  print(round(cor(d[, c("ta_3pm_mean", "ta_3am_mean", "uhii_mean", "heat_hrs_mean")],
+                  use = "pairwise.complete.obs"), 2))
+}
+```
+
+### Tract map of the heat island index
+
+```{r tract-map, eval = has_tracts, fig.height = 7}
+label <- names(results)[1]
+f     <- tract_files[grepl(label, tract_files)][1]
+if (is.na(f)) f <- tract_files[1]
+tr    <- sf::st_read(f, quiet = TRUE)
+id_col <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+tr$GEOID <- as.character(tr[[id_col]])
+tr <- dplyr::left_join(tr, results[[label]], by = "GEOID")
+
+ggplot(tr) +
+  geom_sf(aes(fill = uhii_mean), colour = "white", linewidth = 0.1) +
+  scale_fill_distiller(palette = "YlOrRd", direction = 1, name = "UHII (°F)") +
+  labs(title = paste("Mean urban heat island index by tract,", label, "tracts"),
+       subtitle = "Hatched/low-coverage tracts are kept; see low_coverage flag") +
+  theme_void()
+```
+
+## 7. Outputs
+
+```{r outputs}
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

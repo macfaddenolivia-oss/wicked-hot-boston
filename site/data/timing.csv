@@ -1,0 +1,53 @@
+subset,outcome,rr,lo,hi,p
+Daytime (06-17),Aggravated assault,1.023673,1.005472,1.042204,0.011
+Daytime (06-17),Simple assault,1.023119,1.010753,1.035636,2.3e-4
+Daytime (06-17),Robbery,1.003746,0.977748,1.030435,0.78
+Daytime (06-17),Disorder,1.03387,0.9942,1.075123,0.095
+Daytime (06-17),Vandalism,1.020321,1.006907,1.033913,0.0029
+Daytime (06-17),Threats,1.029835,1.015376,1.044499,4.6e-5
+Night (18-05),Aggravated assault,1.061967,1.04447,1.079758,1.3e-12
+Night (18-05),Simple assault,1.042265,1.029236,1.055458,1.1e-10
+Night (18-05),Robbery,1.040203,1.017669,1.063235,4.2e-4
+Night (18-05),Disorder,1.045829,1.010639,1.082245,0.01
+Night (18-05),Vandalism,1.023336,1.0095,1.037361,9e-4
+Night (18-05),Threats,1.0235,1.003635,1.043758,0.02
+Weekdays,Aggravated assault,1.040435,1.025448,1.05564,8.6e-8
+Weekdays,Simple assault,1.033701,1.022755,1.044763,1e-9
+Weekdays,Robbery,1.021122,1.00065,1.042012,0.043
+Weekdays,Disorder,1.043032,1.011174,1.075895,0.0078
+Weekdays,Vandalism,1.013453,1.001489,1.025561,0.027
+Weekdays,Threats,1.030732,1.017199,1.044445,7.2e-6
+Weekends,Aggravated assault,1.051451,1.028051,1.075382,1.2e-5
+Weekends,Simple assault,1.028863,1.012691,1.045293,4.3e-4
+Weekends,Robbery,1.034088,1.002278,1.066908,0.035
+Weekends,Disorder,1.031712,0.985144,1.080481,0.19
+Weekends,Vandalism,1.038334,1.019783,1.057223,4.3e-5
+Weekends,Threats,1.019725,0.996365,1.043632,0.099
+Weekday daytime,Aggravated assault,1.019403,0.998631,1.040607,0.067
+Weekday daytime,Simple assault,1.023031,1.008614,1.037653,0.0017
+Weekday daytime,Robbery,0.993797,0.963854,1.024671,0.69
+Weekday daytime,Disorder,1.023522,0.979533,1.069486,0.3
+Weekday daytime,Vandalism,1.015314,0.999469,1.031411,0.058
+Weekday daytime,Threats,1.032125,1.015752,1.048762,1.1e-4
+Weekday night,Aggravated assault,1.062057,1.040217,1.084356,1.4e-8
+Weekday night,Simple assault,1.047545,1.030964,1.064393,1.2e-8
+Weekday night,Robbery,1.041424,1.014299,1.069274,0.0026
+Weekday night,Disorder,1.064084,1.018023,1.112229,0.0059
+Weekday night,Vandalism,1.01475,0.998053,1.031725,0.084
+Weekday night,Threats,1.02498,1.001407,1.049107,0.038
+Weekend daytime,Aggravated assault,1.039247,1.002086,1.077787,0.038
+Weekend daytime,Simple assault,1.024366,1.000272,1.049041,0.047
+Weekend daytime,Robbery,1.033146,0.981187,1.087857,0.22
+Weekend daytime,Disorder,1.072776,0.984992,1.168383,0.11
+Weekend daytime,Vandalism,1.033656,1.008555,1.059381,0.0083
+Weekend daytime,Threats,1.02244,0.991675,1.054159,0.15
+Weekend night,Aggravated assault,1.06085,1.031619,1.090909,3.4e-5
+Weekend night,Simple assault,1.032873,1.011968,1.05421,0.0019
+Weekend night,Robbery,1.037737,0.997408,1.079696,0.067
+Weekend night,Disorder,1.015786,0.961791,1.072812,0.57
+Weekend night,Vandalism,1.039782,1.015351,1.064801,0.0013
+Weekend night,Threats,1.020529,0.983853,1.058571,0.28
+Daytime (06-17),Shooting victims,1.032238,0.969801,1.098695,0.32
+Night (18-05),Shooting victims,1.057933,1.016905,1.100617,0.0053
+Daytime (06-17),All gunfire,1.055649,1.01904,1.093573,0.0026
+Night (18-05),All gunfire,1.055173,1.034717,1.076033,7.6e-8

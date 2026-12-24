@@ -1,0 +1,40 @@
+analysis,outcome,window,estimate,lo,hi,p,window_key,scale
+"Change per +5 °F, all year",Aggravated assault,Main (all days),1.0437013656750065,1.0310746888195703,1.0564826704833348,5.6686280108448365e-12,main,ratio
+"Change per +5 °F, all year",Aggravated assault,Excluding 2020,1.0436072174181006,1.0303792594461454,1.0570049952602671,5.443073770546205e-11,excl_2020,ratio
+"Change per +5 °F, all year",Aggravated assault,Excluding pandemic period,1.0451714500382383,1.0316381061019142,1.058882328516002,3.047503720260635e-11,excl_pandemic,ratio
+"Change per +5 °F, all year",Simple assault,Main (all days),1.0321216798516777,1.0230497167720314,1.041274089182145,2.232164904127933e-12,main,ratio
+"Change per +5 °F, all year",Simple assault,Excluding 2020,1.0301396200900843,1.0207994542999148,1.0395652470319237,1.6597896629683124e-10,excl_2020,ratio
+"Change per +5 °F, all year",Simple assault,Excluding pandemic period,1.0302530904601823,1.0207679124471067,1.0398264066296825,2.6874366801944605e-10,excl_pandemic,ratio
+"Change per +5 °F, all year",Robbery,Main (all days),1.0248856483322455,1.0076498292892466,1.0424162855248125,0.00450175696232943,main,ratio
+"Change per +5 °F, all year",Robbery,Excluding 2020,1.02209876356304,1.0042333966102763,1.0402819563692696,0.015117445270697921,excl_2020,ratio
+"Change per +5 °F, all year",Robbery,Excluding pandemic period,1.0234018448998794,1.0052708328604352,1.041859866921936,0.01119912203843707,excl_pandemic,ratio
+"Change per +5 °F, all year",Disorder,Main (all days),1.0397783765682278,1.0133947159948054,1.0668489338999094,0.00293284118644481,main,ratio
+"Change per +5 °F, all year",Disorder,Excluding 2020,1.0363121921827427,1.009392577384851,1.0639497294986937,0.00790288903104357,excl_2020,ratio
+"Change per +5 °F, all year",Disorder,Excluding pandemic period,1.0364832627116185,1.0093325760269265,1.064364293194736,0.0081470732274796,excl_pandemic,ratio
+"Change per +5 °F, all year",Vandalism,Main (all days),1.0210555300774435,1.010982054782685,1.0312293779792467,3.8025747404197075e-5,main,ratio
+"Change per +5 °F, all year",Vandalism,Excluding 2020,1.0219753296674012,1.0114960089392575,1.03256321845904,3.5704567771877543e-5,excl_2020,ratio
+"Change per +5 °F, all year",Vandalism,Excluding pandemic period,1.0238297193028707,1.0131122855584962,1.0346605298048883,1.152596725460287e-5,excl_pandemic,ratio
+"Change per +5 °F, all year",Threats,Main (all days),1.027951781510524,1.0162367521563471,1.0398018600178418,2.4265896132479385e-6,main,ratio
+"Change per +5 °F, all year",Threats,Excluding 2020,1.0282670496301878,1.016109974544958,1.0405695759739728,4.353739955615598e-6,excl_2020,ratio
+"Change per +5 °F, all year",Threats,Excluding pandemic period,1.0287309122722113,1.0163041322068758,1.0413096398283603,4.918869577674568e-6,excl_pandemic,ratio
+"Change per +5 °F, all year",All gunfire,Main (all days),1.056800876932982,1.0384763420873324,1.0754487591325392,5.996804973974767e-10,main,ratio
+"Change per +5 °F, all year",All gunfire,Excluding 2020,1.066938978194487,1.047155967460427,1.087095732215951,1.1572314156601767e-11,excl_2020,ratio
+"Change per +5 °F, all year",All gunfire,Excluding pandemic period,1.0659408600454412,1.045334803436912,1.086953111461182,1.4385830603973344e-10,excl_pandemic,ratio
+"Change per +5 °F, all year",Shooting victims,Main (all days),1.0530847877799554,1.0183735510326664,1.0889791561544404,0.00248884238803959,main,ratio
+"Change per +5 °F, all year",Shooting victims,Excluding 2020,1.0585452134926885,1.0214577359411512,1.0969792773421587,0.00176743004799372,excl_2020,ratio
+"Change per +5 °F, all year",Shooting victims,Excluding pandemic period,1.0605748844236549,1.022026156540715,1.1005775911621094,0.00184959022167082,excl_pandemic,ratio
+"Night ÷ daytime, per +5 °F, all year",Aggravated assault,Main (all days),1.037408179754001,1.0123493200832216,1.0630873257583038,0.00324176398931455,main,ratio
+"Night ÷ daytime, per +5 °F, all year",Aggravated assault,Excluding 2020,1.0362729247575568,1.0101123413685156,1.0631110329081783,0.00630904195826161,excl_2020,ratio
+"Night ÷ daytime, per +5 °F, all year",Aggravated assault,Excluding pandemic period,1.0422650428992617,1.0153508864181693,1.069892619567186,0.00192662357687659,excl_pandemic,ratio
+Hot nights (May–Sep): night ÷ daytime,Aggravated assault,Main (all days),1.3072807958377797,1.0377768348852885,1.646773199900114,0.02291769553727913,main,ratio
+Hot nights (May–Sep): night ÷ daytime,Aggravated assault,Excluding 2020,1.29809183206249,1.0223200788264104,1.6482532617394392,0.03226062659908003,excl_2020,ratio
+Hot nights (May–Sep): night ÷ daytime,Aggravated assault,Excluding pandemic period,1.306455465218244,1.025843091527965,1.6638274378358864,0.03024879175329018,excl_pandemic,ratio
+Hot nights (May–Sep): night ÷ daytime,Disorder,Main (all days),2.0426215596060096,1.1920816859196164,3.500014206282027,0.00933686121911894,main,ratio
+Hot nights (May–Sep): night ÷ daytime,Disorder,Excluding 2020,2.004322252047122,1.160439870566009,3.461883542567173,0.01264352446497155,excl_2020,ratio
+Hot nights (May–Sep): night ÷ daytime,Disorder,Excluding pandemic period,1.9123828172945991,1.105338291134639,3.3086775960049963,0.0204451854293487,excl_pandemic,ratio
+Hot nights (May–Sep): night ÷ daytime,Shooting victims,Main (all days),2.1376196107543524,1.1316624506191326,4.037792009252989,0.01922325728829667,main,ratio
+Hot nights (May–Sep): night ÷ daytime,Shooting victims,Excluding 2020,1.9502825959466263,1.003057966660487,3.792006374981264,0.04895305994094351,excl_2020,ratio
+Hot nights (May–Sep): night ÷ daytime,Shooting victims,Excluding pandemic period,1.8729514146075024,0.9475811767629344,3.702001567257665,0.07105656829916379,excl_pandemic,ratio
+"Extra aggravated assaults, Q5 − Q1",Aggravated assault,Main (all days),0.4210373876472261,0.12552121251329795,0.7165535627811542,0.00523000820862266,main,difference
+"Extra aggravated assaults, Q5 − Q1",Aggravated assault,Excluding 2020,0.3615619971078309,0.04878815592557628,0.6743358382900855,0.02346783353814949,excl_2020,difference
+"Extra aggravated assaults, Q5 − Q1",Aggravated assault,Excluding pandemic period,0.37895867489704343,0.05431273081698024,0.7036046189771066,0.02214306769165548,excl_pandemic,difference

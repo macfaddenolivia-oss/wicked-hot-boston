@@ -1,0 +1,313 @@
+---
+title: "06i – Is the night vs day finding robust to the temperature source?"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Purpose
+
+`06c` found that, in summer, the effect of extreme heat is larger at
+night than in the daytime: on hot nights for aggravated assault,
+shootings and disorder, and during heat waves for shootings. Those
+exposures were defined with **Logan airport** temperatures. `06f` and
+`06g` showed that hot-night results for *total* incidents change
+direction with other temperature sources, but neither tested night vs
+day.
+
+This script re-runs exactly the `06c` night vs day models with three
+temperature sources:
+
+- **Logan**: as in `06c` (should reproduce its table)
+- **Inland**: mean of Norwood and Bedford Hanscom (from `06f`)
+- **PRISM Boston**: population-weighted mean of the 190 tract
+  temperatures (from `05c`), weights = ACS population
+
+and two definitions of a hot night or hot day:
+
+- **Fixed thresholds** (as in `06c`): hot night = minimum ≥ 70 °F; hot
+  day = maximum ≥ 90 °F; heat wave = ≥ 2 consecutive hot days
+- **Matched share**: each source's threshold is set so that it has the
+  same share of hot nights (and hot days) in May–September 2015–2025 as
+  Logan has at 70 °F / 90 °F. Inland stations cool off more at night, so
+  at a fixed 70 °F they record far fewer hot nights; matching the share
+  compares the *same number of hottest nights* in each source.
+
+Everything else is unchanged from `06c`: May–September, lags 0–3, strata
+year × month × weekday, quasi-Poisson, adjusted for rain (Logan) and
+holidays. Daytime = 06:00–17:59, night = 18:00–05:59, incidents with a
+known time only (from `06b`).
+
+Inputs are read only. Output: `data/clean/daily/night_day_sources/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+study_start <- as.Date("2015-06-15")
+study_end   <- as.Date("2025-12-31")
+summer      <- 5:9
+max_lag     <- 3
+hot_day_thr <- 90
+hot_night_thr <- 70
+hw_min_days <- 2
+
+f_daily  <- "data/clean/daily/daily_counts_by_group.csv"         # 06b
+f_logan  <- "data/clean/weather/logan_daily.csv"                 # 05
+f_inland <- "data/clean/weather/inland_daily.csv"                # 06f
+f_prism  <- "data/clean/weather/prism_tract_daily.csv"           # 05c
+f_zones  <- "data/clean/zones/tract_zones_vulnerability_2020.csv" # 03 (population weights)
+out_dir  <- "data/clean/daily/night_day_sources"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_daily), file.exists(f_logan), file.exists(f_inland),
+          file.exists(f_prism), file.exists(f_zones))
+
+outcomes <- c("agg_assault", "simple_assault", "robbery", "disorder",
+              "vandalism", "threats", "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+expo_labels <- c(hot_day = "Hot day", heatwave = "Heat-wave day", hot_night = "Hot night")
+tod_groups <- c("Daytime (06-17)", "Night (18-05)")
+```
+
+## 1. Temperature sources
+
+```{r sources}
+logan <- readr::read_csv(f_logan, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::select(date, prcp_in, tmax_f, tmin_f)
+
+inland <- readr::read_csv(f_inland, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::transmute(date, tmax_f = tmax_inland, tmin_f = tmin_inland)
+
+pop <- readr::read_csv(f_zones, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, acs_pop)
+prism <- readr::read_csv(f_prism, col_types = readr::cols(GEOID = "c", date = "D")) |>
+  dplyr::inner_join(pop, by = "GEOID") |>
+  dplyr::group_by(date) |>
+  dplyr::summarise(tmax_f = weighted.mean(tmax_f, acs_pop, na.rm = TRUE),
+                   tmin_f = weighted.mean(tmin_f, acs_pop, na.rm = TRUE),
+                   tracts = dplyr::n(), .groups = "drop")
+cat("PRISM tracts per day:", paste(range(prism$tracts), collapse = "–"), "\n")
+
+# Each source keeps Logan's rain so that only temperature changes between runs
+src <- list(
+  Logan  = logan,
+  Inland = dplyr::left_join(dplyr::select(logan, date, prcp_in), inland, by = "date"),
+  PRISM  = dplyr::left_join(dplyr::select(logan, date, prcp_in), dplyr::select(prism, -tracts), by = "date"))
+
+in_summer <- function(d) d$date >= study_start & d$date <= study_end &
+  as.integer(format(d$date, "%m")) %in% summer
+miss <- sapply(src, function(d) c(missing_tmax = sum(is.na(d$tmax_f[in_summer(d)])),
+                                  missing_tmin = sum(is.na(d$tmin_f[in_summer(d)]))))
+knitr::kable(miss, caption = "Missing summer days in each source")
+```
+
+## 2. Hot days, heat waves and hot nights
+
+```{r exposures}
+# Matched-share thresholds: same share of summer days as Logan at 90 / 70 °F
+lg_s <- src$Logan[in_summer(src$Logan), ]
+share_day   <- mean(lg_s$tmax_f >= hot_day_thr,   na.rm = TRUE)
+share_night <- mean(lg_s$tmin_f >= hot_night_thr, na.rm = TRUE)
+
+run_len <- function(x) { x[is.na(x)] <- FALSE; r <- rle(x); rep(ifelse(r$values, r$lengths, 0), r$lengths) }
+make_expo <- function(d, thr_day, thr_night) {
+  hot <- d$tmax_f >= thr_day
+  dplyr::mutate(d, hot_day = as.integer(hot), heatwave = as.integer(run_len(hot) >= hw_min_days),
+                hot_night = as.integer(tmin_f >= thr_night))
+}
+
+thr <- dplyr::bind_rows(lapply(names(src), function(s) {
+  ds <- src[[s]][in_summer(src[[s]]), ]
+  data.frame(source = s, definition = c("Fixed (90 / 70 °F)", "Matched share"),
+             hot_day_thr = c(hot_day_thr, round(quantile(ds$tmax_f, 1 - share_day, na.rm = TRUE), 1)),
+             hot_night_thr = c(hot_night_thr, round(quantile(ds$tmin_f, 1 - share_night, na.rm = TRUE), 1)))
+}))
+
+wx_sets <- list()
+for (i in seq_len(nrow(thr))) {
+  key <- paste(thr$source[i], thr$definition[i], sep = " | ")
+  wx_sets[[key]] <- make_expo(src[[thr$source[i]]], thr$hot_day_thr[i], thr$hot_night_thr[i])
+}
+
+thr$hot_days   <- sapply(wx_sets, function(w) sum(w$hot_day[in_summer(w)],   na.rm = TRUE))
+thr$heatwave_days <- sapply(wx_sets, function(w) sum(w$heatwave[in_summer(w)], na.rm = TRUE))
+thr$hot_nights <- sapply(wx_sets, function(w) sum(w$hot_night[in_summer(w)], na.rm = TRUE))
+knitr::kable(thr, row.names = FALSE,
+             caption = "Thresholds (°F) and number of exposed days, May–September, June 2015 – 2025")
+```
+
+How often do the sources agree on which nights were hot?
+
+```{r agreement}
+agree <- function(a, b) {
+  x <- dplyr::inner_join(dplyr::select(wx_sets[[a]], date, h1 = hot_night),
+                         dplyr::select(wx_sets[[b]], date, h2 = hot_night), by = "date")
+  x <- x[in_summer(x) & !is.na(x$h1) & !is.na(x$h2), ]
+  data.frame(comparison = paste(a, "vs", b),
+             both_hot = sum(x$h1 == 1 & x$h2 == 1), only_first = sum(x$h1 == 1 & x$h2 == 0),
+             only_second = sum(x$h1 == 0 & x$h2 == 1))
+}
+dplyr::bind_rows(agree("Logan | Fixed (90 / 70 °F)", "Inland | Matched share"),
+                 agree("Logan | Fixed (90 / 70 °F)", "PRISM | Matched share")) |>
+  knitr::kable(caption = "Hot nights: overlap between sources (matched share)")
+```
+
+## 3. Models (same as 06c)
+
+```{r models}
+daily <- readr::read_csv(f_daily, col_types = readr::cols(date = "D", group = "c", .default = "d"))
+stopifnot(all(tod_groups %in% unique(daily$group)))
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2026, function(y) c(
+  as.Date(sprintf("%d-07-04", y)), if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 4, 1, 3), nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1))))
+
+prep <- function(w, g) {
+  w |>
+    dplyr::filter(date >= study_start, date <= study_end) |>
+    dplyr::left_join(dplyr::filter(daily, group == g) |> dplyr::select(-group), by = "date") |>
+    dplyr::mutate(year = as.integer(format(date, "%Y")), month = as.integer(format(date, "%m")),
+                  dow = format(date, "%u"), stratum = factor(paste(year, month, dow, sep = "-")),
+                  holiday = as.integer(date %in% holidays)) |>
+    dplyr::arrange(date)
+}
+fit_bin <- function(d, outcome, expo) {
+  cb <- dlnm::crossbasis(d[[expo]], lag = max_lag, argvar = list(fun = "lin"),
+                         arglag = list(fun = "integer"))
+  y <- d[[outcome]]; y[!d$month %in% summer] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE); y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum, family = quasipoisson,
+                  data = d, na.action = "na.exclude")
+  p <- dlnm::crosspred(cb, mod, at = 1, cen = 0, cumul = TRUE)
+  data.frame(rr = unname(p$allRRfit), lo = unname(p$allRRlow), hi = unname(p$allRRhigh),
+             log_rr = unname(p$allfit), se = unname(p$allse))
+}
+
+res <- dplyr::bind_rows(lapply(names(wx_sets), function(k) {
+  dplyr::bind_rows(lapply(tod_groups, function(g) {
+    d <- prep(wx_sets[[k]], g)
+    dplyr::bind_rows(lapply(names(expo_labels), function(e) dplyr::bind_rows(lapply(outcomes, function(o) {
+      r <- tryCatch(fit_bin(d, o, e), error = function(err) NULL)
+      if (is.null(r)) return(NULL)
+      cbind(set = k, group = g, exposure = e, outcome = o, r)
+    }))))
+  }))
+}))
+res <- tidyr::separate(res, set, into = c("source", "definition"), sep = " \\| ")
+readr::write_csv(res, file.path(out_dir, "night_day_by_source.csv"))
+```
+
+## 4. Night vs day ratio by temperature source
+
+Ratio \> 1 = the heat effect is larger at night than in the daytime (z
+test on the log scale, as in `06c`). The Logan, fixed-threshold rows
+should match `06c`.
+
+```{r ratios}
+p_txt <- function(p) ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2)))
+pct <- function(rr, lo, hi, log_rr, se) paste0(
+  sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (rr - 1), 100 * (lo - 1), 100 * (hi - 1)),
+  ", ", p_txt(2 * pnorm(-abs(log_rr / se))))
+
+x <- dplyr::inner_join(dplyr::filter(res, group == "Night (18-05)"),
+                       dplyr::filter(res, group == "Daytime (06-17)"),
+                       by = c("source", "definition", "exposure", "outcome"), suffix = c("_n", "_d"))
+d_ <- x$log_rr_n - x$log_rr_d; s_ <- sqrt(x$se_n^2 + x$se_d^2)
+ratios <- data.frame(source = x$source, definition = x$definition,
+                     exposure = expo_labels[x$exposure], outcome = outcome_labels[x$outcome],
+                     night = pct(x$rr_n, x$lo_n, x$hi_n, x$log_rr_n, x$se_n),
+                     daytime = pct(x$rr_d, x$lo_d, x$hi_d, x$log_rr_d, x$se_d),
+                     ratio = exp(d_), ratio_lo = exp(d_ - 1.96 * s_), ratio_hi = exp(d_ + 1.96 * s_),
+                     p = signif(2 * pnorm(-abs(d_ / s_)), 2))
+readr::write_csv(ratios, file.path(out_dir, "night_day_ratio_by_source.csv"))
+```
+
+### The four results in the key finding
+
+```{r key-four, results = "asis"}
+key <- data.frame(exposure = c("Hot night", "Hot night", "Hot night", "Heat-wave day"),
+                  outcome = c("Aggravated assault", "Shootings", "Disorder", "Shootings"))
+k <- dplyr::inner_join(key, ratios, by = c("exposure", "outcome")) |>
+  dplyr::mutate(cell = sprintf("%.2f (%.2f–%.2f), %s", ratio, ratio_lo, ratio_hi, p_txt(p)),
+                col = paste(source, "–", definition)) |>
+  dplyr::select(exposure, outcome, col, cell) |>
+  tidyr::pivot_wider(names_from = col, values_from = cell)
+knitr::kable(k, caption = "Night ÷ day ratio of the heat effect (95% CI), by temperature source") |>
+  cat(sep = "\n")
+```
+
+```{r key-plot, fig.height = 5}
+kp <- dplyr::inner_join(key, ratios, by = c("exposure", "outcome")) |>
+  dplyr::mutate(label = paste(exposure, "–", outcome))
+ggplot(kp, aes(ratio, source, colour = definition)) +
+  geom_vline(xintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(xmin = ratio_lo, xmax = ratio_hi), position = position_dodge(width = 0.5)) +
+  scale_x_log10() + facet_wrap(~ label, ncol = 2) +
+  scale_colour_manual(values = c("#08519c", "#d94801")) +
+  labs(x = "Night ÷ day ratio of the heat effect (log scale)", y = NULL, colour = NULL) +
+  theme_minimal(base_size = 10) + theme(legend.position = "bottom")
+```
+
+### All outcomes
+
+```{r all, results = "asis"}
+for (e in expo_labels) {
+  ratios |>
+    dplyr::filter(exposure == e) |>
+    dplyr::mutate(cell = sprintf("%.2f (%.2f–%.2f), %s", ratio, ratio_lo, ratio_hi, p_txt(p)),
+                  col = paste(source, "–", definition)) |>
+    dplyr::select(outcome, col, cell) |>
+    tidyr::pivot_wider(names_from = col, values_from = cell) |>
+    knitr::kable(caption = paste0(e, ": night ÷ day ratio (95% CI)")) |>
+    cat(sep = "\n")
+  cat("\n\n")
+}
+```
+
+### Night and daytime effects behind the ratios (hot nights)
+
+```{r detail, results = "asis"}
+ratios |>
+  dplyr::filter(exposure == "Hot night", outcome %in% c("Aggravated assault", "Shootings", "Disorder")) |>
+  dplyr::select(outcome, source, definition, night, daytime) |>
+  dplyr::arrange(outcome, source, definition) |>
+  knitr::kable(caption = "Hot nights: change in night-time and daytime incidents (lags 0–3)") |>
+  cat(sep = "\n")
+```
+
+## Reading the results
+
+- If the night ÷ day ratios stay above 1 with all three sources
+  (especially with matched shares), the night-time finding does not
+  depend on Logan.
+- If they shrink towards 1 with inland and PRISM temperatures, the
+  finding is specific to Logan's definition of a hot night and should be
+  reported that way.
+- Fixed-threshold inland results rest on few hot nights; the
+  matched-share rows are the fairer comparison.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

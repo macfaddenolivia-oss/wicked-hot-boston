@@ -1,0 +1,586 @@
+---
+title: "06c – Summer heat: hot days, heat waves and hot nights (daily, with day lags)"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Question and design
+
+`06b` found that warmer days bring more incidents citywide, but within
+May–September the effects were small. This script asks directly about
+**extreme heat in summer**:
+
+1.  Are there more incidents on **hot days** (daily max ≥ 90 °F) and in
+    the days after?
+2.  Are there more during **heat waves** (2 or more consecutive days ≥
+    90 °F), and does risk **build up** from the first to the third hot
+    day?
+3.  Do **hot nights** (daily min ≥ 70 °F) matter, including after
+    allowing for how hot the day was?
+4.  Is the heat-wave effect **larger than the day's temperature alone**
+    would predict (an added effect of duration)?
+5.  Are any of these effects **stronger in hotter places** (heat class,
+    core, heat zone)?
+
+- **Season:** May–September only, June 15, 2015 – December 31, 2025.
+- **Outcomes:** the seven daily incident counts from `06b`
+  (`data/clean/daily/daily_counts_by_group.csv`; Disorder without code
+  3305). **Re-knit `06b` first** so that file has the corrected Disorder
+  definition.
+- **Weather:** Boston Logan daily max/min (°F) and precipitation, from
+  `05`.
+- **Design:** time-stratified case-crossover (same weekday, month and
+  year), conditional quasi-Poisson, adjusted for precipitation and
+  holidays.
+- **Lags:** each exposure is a 0/1 day indicator with a distributed lag:
+  lags 0–3 days, each lag estimated freely (main); lags 0–7
+  (sensitivity, also to check whether a rise is followed by a dip).
+  Results are the cumulative change over all lags, plus the change on
+  each lag day.
+
+**Sensitivity checks:** hot-day thresholds 85 °F, 90 °F and the 95th
+percentile; heat waves of ≥ 3 days; hot nights ≥ 75 °F; lags 0–7;
+excluding 2020; June–August only; including 2026; each record system
+separately.
+
+**Also:** percentile-based heat waves of 2, 3 and 5 days relative to
+Boston's 1991–2020 summer climate, and heat index (temperature plus
+humidity) from Logan hourly data (`05b`, optional); day vs night
+incidents (section 9c).
+
+**Inputs only read, never changed.** Outputs go to
+`data/clean/daily/summer/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings, packages, paths
+
+```{r settings}
+library(ggplot2)
+library(splines)
+
+study_start   <- as.Date("2015-06-15")
+study_end     <- as.Date("2025-12-31")
+end_with_2026 <- as.Date("2026-12-14")
+summer        <- 5:9
+core_summer   <- 6:8
+
+hot_day_thr   <- 90   # °F, daily max
+hot_night_thr <- 70   # °F, daily min
+hw_min_days   <- 2    # consecutive hot days
+max_lag       <- 3
+max_lag_long  <- 7
+
+f_daily <- "data/clean/daily/daily_counts_by_group.csv"
+f_wx    <- "data/clean/weather/logan_daily.csv"
+f_hum   <- "data/clean/weather/logan_daily_humidity.csv"   # from 05b (optional)
+out_dir <- "data/clean/daily/summer"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_daily), file.exists(f_wx))
+
+outcomes <- c("agg_assault", "simple_assault", "robbery", "disorder",
+              "vandalism", "threats", "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+```
+
+## 1. Read daily counts and weather
+
+```{r read}
+daily <- readr::read_csv(f_daily, col_types = readr::cols(date = "D", group = "c", .default = "d"))
+wx_all <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d"))
+
+# Optional heat index / humidity (05b)
+has_hum <- file.exists(f_hum)
+if (has_hum) {
+  hum <- readr::read_csv(f_hum, col_types = readr::cols(date = "D", .default = "d"))
+  wx_all <- dplyr::left_join(wx_all, dplyr::select(hum, date, hi_max_f, dewpt_mean_f), by = "date")
+} else cat("No humidity file yet (run 05b) - heat-index exposures are skipped\n")
+wx <- wx_all
+
+# Weather series covers every day (incl. the days before each summer), so lags are correct
+wx <- dplyr::filter(wx, date >= as.Date("2015-01-01"), date <= end_with_2026) |>
+  dplyr::arrange(date)
+stopifnot(all(diff(wx$date) == 1))
+
+# Check: Disorder must be the corrected definition (re-knit 06b first)
+cat("Groups in the daily counts file:", paste(unique(daily$group), collapse = ", "), "\n")
+cat("Disorder incidents per day (citywide, mean):",
+    round(mean(daily$disorder[daily$group == "Citywide"], na.rm = TRUE), 3),
+    "(was 1.16 with code 3305 included)\n")
+```
+
+## 2. Heat exposures
+
+```{r exposures}
+# Run lengths of consecutive days at or above a threshold
+run_info <- function(hot) {
+  hot[is.na(hot)] <- FALSE
+  r <- rle(hot)
+  ends <- cumsum(r$lengths); starts <- ends - r$lengths + 1
+  len <- integer(length(hot)); pos <- integer(length(hot))
+  for (i in seq_along(r$lengths)) if (r$values[i]) {
+    idx <- starts[i]:ends[i]
+    len[idx] <- r$lengths[i]; pos[idx] <- seq_along(idx)
+  }
+  list(len = len, pos = pos)
+}
+
+# Percentile thresholds from the 1991-2020 climate normal period, summer days
+# (as in Dey et al. 2025, thresholds relative to the local long-term climate)
+base <- dplyr::filter(wx_all, date >= as.Date("1991-01-01"), date <= as.Date("2020-12-31"),
+                      as.integer(format(date, "%m")) %in% summer)
+p85_tmax <- round(stats::quantile(base$tmax_f, 0.85, na.rm = TRUE))
+p90_tmax <- round(stats::quantile(base$tmax_f, 0.90, na.rm = TRUE))
+p95_tmax <- round(stats::quantile(base$tmax_f, 0.95, na.rm = TRUE))
+p95_tmin <- round(stats::quantile(base$tmin_f, 0.95, na.rm = TRUE))
+cat("Summer 1991-2020 percentiles of daily max: 85th", p85_tmax, "| 90th", p90_tmax,
+    "| 95th", p95_tmax, "°F; 95th of daily min", p95_tmin, "°F\n")
+
+make_exposures <- function(w) {
+  r90  <- run_info(w$tmax_f >= hot_day_thr)
+  rp85 <- run_info(w$tmax_f >= p85_tmax)
+  rp90 <- run_info(w$tmax_f >= p90_tmax)
+  rp95 <- run_info(w$tmax_f >= p95_tmax)
+  w <- dplyr::mutate(w,
+    heatwave_5d  = as.integer(r90$len >= 5),
+    hot_day_p85  = as.integer(tmax_f >= p85_tmax),
+    hot_day_p90  = as.integer(tmax_f >= p90_tmax),
+    hw_p85_3d    = as.integer(rp85$len >= 3),
+    hw_p85_5d    = as.integer(rp85$len >= 5),
+    hw_p90_2d    = as.integer(rp90$len >= 2),
+    hw_p90_3d    = as.integer(rp90$len >= 3),
+    hw_p90_5d    = as.integer(rp90$len >= 5),
+    hw_p95_2d    = as.integer(rp95$len >= 2),
+    hw_p95_3d    = as.integer(rp95$len >= 3))
+  if (has_hum) {
+    rhi <- run_info(w$hi_max_f >= 95)
+    w <- dplyr::mutate(w,
+      hi_95      = as.integer(hi_max_f >= 95),
+      hi_100     = as.integer(hi_max_f >= 100),
+      hi_95_2d   = as.integer(rhi$len >= 2))
+  }
+  dplyr::mutate(w,
+    hot_day      = as.integer(tmax_f >= hot_day_thr),
+    hot_day_85   = as.integer(tmax_f >= 85),
+    hot_day_p95  = as.integer(tmax_f >= p95_tmax),
+    heatwave     = as.integer(r90$len >= hw_min_days),
+    heatwave_3d  = as.integer(r90$len >= 3),
+    spell_day    = factor(pmin(r90$pos, 3), levels = 0:3,
+                          labels = c("not hot", "hot day 1", "hot day 2", "hot day 3+")),
+    hot_night    = as.integer(tmin_f >= hot_night_thr),
+    hot_night_75 = as.integer(tmin_f >= 75),
+    hot_night_p95 = as.integer(tmin_f >= p95_tmin),
+    hot_day_and_night = as.integer(tmax_f >= hot_day_thr & tmin_f >= hot_night_thr))
+}
+wx <- make_exposures(wx)
+
+expo_labels <- c(hot_day = "Hot day (max ≥ 90 °F)",
+                 heatwave = "Heat-wave day (≥ 2 days ≥ 90 °F)",
+                 hot_night = "Hot night (min ≥ 70 °F)",
+                 hot_day_and_night = "Hot day and hot night",
+                 heatwave_5d = "Heat wave ≥ 5 days ≥ 90 °F",
+                 hot_day_p85 = paste0("Hot day ≥ 85th pct (", p85_tmax, " °F)"),
+                 hot_day_p90 = paste0("Hot day ≥ 90th pct (", p90_tmax, " °F)"),
+                 hot_day_p95 = paste0("Hot day ≥ 95th pct (", p95_tmax, " °F)"),
+                 hw_p85_3d = "Heat wave ≥ 3 days ≥ 85th pct",
+                 hw_p85_5d = "Heat wave ≥ 5 days ≥ 85th pct",
+                 hw_p90_2d = "Heat wave ≥ 2 days ≥ 90th pct",
+                 hw_p90_3d = "Heat wave ≥ 3 days ≥ 90th pct",
+                 hw_p90_5d = "Heat wave ≥ 5 days ≥ 90th pct",
+                 hw_p95_2d = "Heat wave ≥ 2 days ≥ 95th pct",
+                 hw_p95_3d = "Heat wave ≥ 3 days ≥ 95th pct",
+                 hi_95 = "Heat index ≥ 95 °F",
+                 hi_100 = "Heat index ≥ 100 °F",
+                 hi_95_2d = "Heat index ≥ 95 °F, ≥ 2 days")
+```
+
+```{r exposure-table}
+expo_tab <- wx |>
+  dplyr::filter(as.integer(format(date, "%m")) %in% summer, date >= study_start, date <= study_end) |>
+  dplyr::mutate(year = format(date, "%Y")) |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(summer_days = dplyr::n(),
+                   hot_days = sum(hot_day), hot_days_85 = sum(hot_day_85),
+                   heatwave_days = sum(heatwave), heatwave_days_3d = sum(heatwave_3d),
+                   hot_nights = sum(hot_night), hot_nights_75 = sum(hot_night_75),
+                   hot_day_and_night = sum(hot_day_and_night),
+                   heatwave_5d = sum(heatwave_5d),
+                   hw_p90_3d = sum(hw_p90_3d), hw_p90_5d = sum(hw_p90_5d), hw_p85_5d = sum(hw_p85_5d),
+                   hi_95 = if (has_hum) sum(hi_95, na.rm = TRUE) else NA_integer_,
+                   hi_95_2d = if (has_hum) sum(hi_95_2d, na.rm = TRUE) else NA_integer_,
+                   .groups = "drop")
+expo_tab <- rbind(expo_tab, cbind(year = "Total", as.data.frame(t(colSums(expo_tab[-1])))))
+knitr::kable(expo_tab, caption = "Number of exposed summer days (May–Sep) by year")
+cat("Correlation of hot days and hot nights (summer):",
+    round(cor(wx$hot_day, wx$hot_night, use = "complete.obs"), 2), "\n")
+```
+
+## 3. Model data
+
+```{r model-data}
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2026, function(y) c(
+  as.Date(sprintf("%d-07-04", y)), if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 4, 1, 3), nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1))))   # Patriots, Memorial, Labor
+
+# Weather joined to the full daily series (all months) so lags are built on consecutive days;
+# the summer restriction is applied to the outcome only.
+prep <- function(g, end = study_end) {
+  wx |>
+    dplyr::filter(date >= study_start, date <= end) |>
+    dplyr::left_join(dplyr::filter(daily, group == g) |> dplyr::select(-group), by = "date") |>
+    dplyr::mutate(year    = as.integer(format(date, "%Y")),
+                  month   = as.integer(format(date, "%m")),
+                  dow     = format(date, "%u"),
+                  stratum = factor(paste(year, month, dow, sep = "-")),
+                  holiday = as.integer(date %in% holidays)) |>
+    dplyr::arrange(date)
+}
+city   <- prep("Citywide")
+city26 <- prep("Citywide", end_with_2026)
+cat("Summer days in model:", sum(city$month %in% summer), "\n")
+```
+
+## 4. Model functions
+
+```{r functions}
+# Case-crossover model for a 0/1 exposure with a distributed lag.
+# adjust_tmax = TRUE adds the day's max temperature (linear, lags 0-3) as a covariate.
+fit_bin <- function(d, outcome, expo, lag = max_lag, months = summer,
+                    adjust_tmax = FALSE, adjust_tmin = FALSE, adj = NULL) {
+  arglag <- if (lag <= 3) list(fun = "integer") else list(fun = "ns", knots = dlnm::logknots(lag, 2))
+  cb <- dlnm::crossbasis(d[[expo]], lag = lag, argvar = list(fun = "lin"), arglag = arglag)
+  tadj <- dlnm::crossbasis(d$tmax_f, lag = 3, argvar = list(fun = "lin"), arglag = list(fun = "integer"))
+  nadj <- dlnm::crossbasis(d$tmin_f, lag = 3, argvar = list(fun = "lin"), arglag = list(fun = "integer"))
+  y <- d[[outcome]]
+  y[!d$month %in% months] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE)
+  y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  rhs <- c("cb", "prcp_in", "holiday", if (adjust_tmax) "tadj", if (adjust_tmin) "nadj", adj)
+  f <- stats::as.formula(paste("y ~", paste(rhs, collapse = " + ")))
+  mod <- gnm::gnm(f, eliminate = stratum, family = quasipoisson, data = d, na.action = "na.exclude")
+  list(cb = cb, mod = mod, lag = lag, n_exposed = sum(d[[expo]][!is.na(y)], na.rm = TRUE))
+}
+
+# Cumulative (all lags) and lag-specific change on exposed vs unexposed days
+res_bin <- function(fit) {
+  cb <- fit$cb; mod <- fit$mod
+  p <- dlnm::crosspred(cb, mod, at = 1, cen = 0, bylag = 1, cumul = TRUE)
+  list(cum = data.frame(rr = unname(p$allRRfit), lo = unname(p$allRRlow), hi = unname(p$allRRhigh),
+                        log_rr = unname(p$allfit), se = unname(p$allse), exposed_days = fit$n_exposed),
+       lag = data.frame(lag = 0:fit$lag, rr = as.numeric(p$matRRfit),
+                        lo = as.numeric(p$matRRlow), hi = as.numeric(p$matRRhigh)))
+}
+
+# Two-sided Wald p-value from the model's log RR and its standard error
+p_txt <- function(p) ifelse(p < 0.001, "p < 0.001", paste0("p = ", signif(p, 2)))
+pct <- function(r) paste0(
+  sprintf("%+.1f%% (%+.1f to %+.1f)", 100 * (r$rr - 1), 100 * (r$lo - 1), 100 * (r$hi - 1)),
+  ", ", p_txt(2 * pnorm(-abs(r$log_rr / r$se))))
+
+# Ratio of two independent cumulative effects (z test on the log scale), with 95% CI
+ratio_ci <- function(log_a, se_a, log_b, se_b) {
+  d <- log_a - log_b; s <- sqrt(se_a^2 + se_b^2)
+  data.frame(ratio = sprintf("%.3f (%.3f to %.3f)", exp(d), exp(d - 1.96 * s), exp(d + 1.96 * s)),
+             p = signif(2 * pnorm(-abs(d / s)), 2))
+}
+
+run_grid <- function(d, expos, ...) {
+  dplyr::bind_rows(lapply(expos, function(e) dplyr::bind_rows(lapply(outcomes, function(o) {
+    r <- tryCatch(res_bin(fit_bin(d, o, e, ...)), error = function(err) NULL)
+    if (is.null(r)) return(NULL)
+    cbind(exposure = e, outcome = o, r$cum)
+  }))))
+}
+show_grid <- function(tab, caption) {
+  tab |>
+    dplyr::mutate(change = pct(tab), outcome = outcome_labels[outcome],
+                  exposure = ifelse(exposure %in% names(expo_labels), expo_labels[exposure], exposure)) |>
+    dplyr::select(exposure, outcome, change) |>
+    tidyr::pivot_wider(names_from = outcome, values_from = change) |>
+    knitr::kable(caption = caption)
+}
+```
+
+## 5. Main results: hot days, heat waves, hot nights (lags 0–3)
+
+Change in incidents over the exposed day and the 3 days after, compared
+with unexposed summer days (95% CI).
+
+```{r main}
+main_expos <- c("hot_day", "heatwave", "hot_night", "hot_day_and_night")
+main <- run_grid(city, main_expos)
+show_grid(main, "Cumulative change, lags 0–3, May–September")
+readr::write_csv(main, file.path(out_dir, "summer_main_cumulative.csv"))
+```
+
+### Which days carry the effect
+
+```{r lags, fig.height = 9}
+lag_df <- dplyr::bind_rows(lapply(c("hot_day", "heatwave", "hot_night"), function(e)
+  dplyr::bind_rows(lapply(outcomes, function(o) {
+    r <- tryCatch(res_bin(fit_bin(city, o, e)), error = function(err) NULL)
+    if (is.null(r)) return(NULL)
+    cbind(exposure = expo_labels[e], outcome = outcome_labels[o], r$lag)
+  }))))
+ggplot(lag_df, aes(lag, rr, colour = exposure)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(ymin = lo, ymax = hi), position = position_dodge(width = 0.5), size = 0.3) +
+  facet_wrap(~ outcome, scales = "free_y", ncol = 3) +
+  scale_colour_manual(values = c("#cb181d", "#fd8d3c", "#2171b5")) +
+  labs(x = "Days after the exposed day", y = "Relative risk (lag-specific)", colour = NULL) +
+  theme_minimal() + theme(legend.position = "bottom")
+readr::write_csv(lag_df, file.path(out_dir, "summer_lag_specific.csv"))
+```
+
+## 6. Does risk build up during a hot spell?
+
+Same-day risk on the 1st, 2nd and 3rd+ consecutive day ≥ 90 °F, compared
+with summer days below 90 °F. Uses only past days, so day 1 of a spell
+is known on that day.
+
+```{r spell}
+spell <- dplyr::bind_rows(lapply(outcomes, function(o) {
+  d <- city
+  y <- d[[o]]; y[!d$month %in% summer] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE)
+  y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  m <- gnm::gnm(y ~ spell_day + prcp_in + holiday, eliminate = stratum,
+                family = quasipoisson, data = d, na.action = "na.exclude")
+  cf <- coef(m); v <- vcov(m)
+  k <- grep("^spell_day", names(cf))
+  data.frame(outcome = outcome_labels[o], day = sub("spell_day", "", names(cf)[k]),
+             rr = exp(cf[k]), lo = exp(cf[k] - 1.96 * sqrt(diag(v)[k])),
+             hi = exp(cf[k] + 1.96 * sqrt(diag(v)[k])),
+             log_rr = cf[k], se = sqrt(diag(v)[k]), row.names = NULL)
+}))
+spell |>
+  dplyr::mutate(change = pct(spell)) |>
+  dplyr::select(outcome, day, change) |>
+  tidyr::pivot_wider(names_from = day, values_from = change) |>
+  knitr::kable(caption = "Same-day change vs summer days below 90 °F")
+ggplot(spell, aes(day, rr)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_pointrange(aes(ymin = lo, ymax = hi), colour = "#cb181d") +
+  facet_wrap(~ outcome, scales = "free_y") +
+  labs(x = NULL, y = "Relative risk (same day)") + theme_minimal()
+readr::write_csv(spell, file.path(out_dir, "summer_spell_day.csv"))
+```
+
+## 7. Effects beyond the day's temperature
+
+Each exposure re-fitted with the day's max temperature (linear, lags
+0–3) as a covariate; hot nights also re-fitted with daytime heat
+removed. If an effect survives, it is about **duration** (heat waves) or
+**night-time heat**, not just a warmer day.
+
+```{r beyond}
+beyond <- dplyr::bind_rows(
+  cbind(model = "Heat wave, adjusted for daily max", run_grid(city, "heatwave", adjust_tmax = TRUE)),
+  cbind(model = "Hot night, adjusted for daily max", run_grid(city, "hot_night", adjust_tmax = TRUE)),
+  cbind(model = "Hot day, adjusted for daily min",   run_grid(city, "hot_day",  adjust_tmin = TRUE)))
+beyond |>
+  dplyr::mutate(change = pct(beyond), outcome = outcome_labels[outcome]) |>
+  dplyr::select(model, outcome, change) |>
+  tidyr::pivot_wider(names_from = outcome, values_from = change) |>
+  knitr::kable(caption = "Cumulative change, lags 0–3, after adjustment")
+readr::write_csv(beyond, file.path(out_dir, "summer_beyond_temperature.csv"))
+```
+
+## 8. Displacement check: lags 0–7
+
+```{r displacement, fig.height = 8}
+long <- run_grid(city, c("hot_day", "heatwave", "hot_night"), lag = max_lag_long)
+dplyr::bind_rows(cbind(lags = "0–3", dplyr::filter(main, exposure != "hot_day_and_night")),
+                 cbind(lags = "0–7", long)) |>
+  (\(t) dplyr::mutate(t, change = pct(t), outcome = outcome_labels[outcome],
+                      exposure = expo_labels[exposure]))() |>
+  dplyr::select(exposure, lags, outcome, change) |>
+  tidyr::pivot_wider(names_from = outcome, values_from = change) |>
+  knitr::kable(caption = "Smaller over 0–7 than 0–3 = incidents partly moved earlier")
+
+lag7 <- dplyr::bind_rows(lapply(c("hot_day", "heatwave", "hot_night"), function(e)
+  dplyr::bind_rows(lapply(outcomes, function(o) {
+    r <- tryCatch(res_bin(fit_bin(city, o, e, lag = max_lag_long)), error = function(err) NULL)
+    if (is.null(r)) return(NULL)
+    cbind(exposure = expo_labels[e], outcome = outcome_labels[o], r$lag)
+  }))))
+ggplot(lag7, aes(lag, rr, colour = exposure)) +
+  geom_hline(yintercept = 1, colour = "grey50") +
+  geom_line() + geom_point(size = 0.8) +
+  facet_wrap(~ outcome, scales = "free_y", ncol = 3) +
+  scale_colour_manual(values = c("#cb181d", "#fd8d3c", "#2171b5")) +
+  labs(x = "Days after the exposed day", y = "Lag-specific RR (lags 0–7)", colour = NULL) +
+  theme_minimal() + theme(legend.position = "bottom")
+readr::write_csv(long, file.path(out_dir, "summer_lags_0_7.csv"))
+```
+
+## 9. Are hot-day effects stronger in hotter places?
+
+```{r modification}
+groups <- c("Heat class 1-3", "Heat class 4", "Heat class 5",
+            "In heat-island core", "Outside core", paste("Heat zone", 1:5))
+mod_tab <- dplyr::bind_rows(lapply(groups, function(g) {
+  d <- prep(g)
+  dplyr::bind_rows(lapply(c("hot_day", "heatwave", "hot_night"), function(e)
+    dplyr::bind_rows(lapply(outcomes, function(o) {
+      if (mean(d[[o]][d$month %in% summer], na.rm = TRUE) < 0.2) return(NULL)
+      r <- tryCatch(res_bin(fit_bin(d, o, e)), error = function(err) NULL)
+      if (is.null(r)) return(NULL)
+      cbind(group = g, exposure = e, outcome = o, r$cum)
+    }))))
+}))
+readr::write_csv(mod_tab, file.path(out_dir, "summer_effect_modification.csv"))
+
+compare <- function(a, b) {
+  x <- dplyr::inner_join(dplyr::filter(mod_tab, group == a), dplyr::filter(mod_tab, group == b),
+                         by = c("exposure", "outcome"), suffix = c("_a", "_b"))
+  data.frame(comparison = paste(a, "vs", b), exposure = expo_labels[x$exposure],
+             outcome = outcome_labels[x$outcome],
+             change_hotter = pct(data.frame(rr = x$rr_a, lo = x$lo_a, hi = x$hi_a, log_rr = x$log_rr_a, se = x$se_a)),
+             change_cooler = pct(data.frame(rr = x$rr_b, lo = x$lo_b, hi = x$hi_b, log_rr = x$log_rr_b, se = x$se_b)),
+             ratio_ci(x$log_rr_a, x$se_a, x$log_rr_b, x$se_b))
+}
+dplyr::bind_rows(compare("Heat class 5", "Heat class 1-3"),
+                 compare("In heat-island core", "Outside core"),
+                 compare("Heat zone 5", "Heat zone 1")) |>
+  knitr::kable(caption = "Ratio > 1 = larger effect in the hotter place (lags 0–3)")
+```
+
+## 9b. Percentile-based heat waves, longer spells and heat index
+
+Following Dey et al. (2025): heat defined relative to Boston's own
+summer climate (1991–2020 percentiles) and by duration (2, 3 and 5
+consecutive days). Heat index (temperature plus humidity) from `05b`,
+with thresholds of 95 °F and 100 °F (similar to the levels the National
+Weather Service uses for heat advisories). Estimates with few exposed
+days will be imprecise; check `exposed_days`.
+
+```{r percentile-heatwaves}
+pct_expos <- c("hot_day_p85", "hot_day_p90", "hot_day_p95",
+               "hw_p85_3d", "hw_p85_5d", "hw_p90_2d", "hw_p90_3d", "hw_p90_5d",
+               "hw_p95_2d", "hw_p95_3d", "heatwave_5d",
+               if (has_hum) c("hi_95", "hi_100", "hi_95_2d"))
+# keep only exposures with at least 5 exposed summer days in the study period
+n_exp <- sapply(pct_expos, function(e) sum(city[[e]][city$month %in% summer], na.rm = TRUE))
+knitr::kable(data.frame(exposure = expo_labels[pct_expos], exposed_summer_days = n_exp),
+             row.names = FALSE, caption = "Exposed summer days, June 2015 – 2025")
+pct_expos <- pct_expos[n_exp >= 5]
+
+pct_tab <- run_grid(city, pct_expos)
+pct_tab |>
+  dplyr::mutate(change = pct(pct_tab), outcome = outcome_labels[outcome],
+                exposure = expo_labels[exposure]) |>
+  dplyr::select(exposure, exposed_days, outcome, change) |>
+  dplyr::group_by(exposure) |> dplyr::mutate(exposed_days = min(exposed_days)) |> dplyr::ungroup() |>
+  tidyr::pivot_wider(names_from = outcome, values_from = change) |>
+  knitr::kable(caption = "Cumulative change, lags 0–3, May–September (95% CI)")
+readr::write_csv(pct_tab, file.path(out_dir, "summer_percentile_heatwaves.csv"))
+
+if (has_hum) {
+  hi_adj <- run_grid(city, "hot_day", adj = "dewpt_mean_f")
+  hi_adj |>
+    dplyr::mutate(change = pct(hi_adj), outcome = outcome_labels[outcome]) |>
+    dplyr::select(outcome, change) |>
+    knitr::kable(caption = "Hot day (≥ 90 °F), adjusted for mean dew point")
+}
+```
+
+## 9c. Daytime vs night-time incidents
+
+Hot nights should matter most for incidents at night if poor sleep and
+staying outdoors late are part of the mechanism. Incidents with a known
+time only (`06b`); night = 18:00–05:59 on the same calendar date.
+
+```{r day-night}
+tod_groups <- c("Daytime (06-17)", "Night (18-05)")
+has_tod <- all(tod_groups %in% unique(daily$group))
+if (!has_tod) cat("Day/night counts not found in", f_daily,
+                  "- re-knit the updated 06b first. Section skipped.\n")
+```
+
+```{r day-night-models, eval = has_tod}
+tod <- dplyr::bind_rows(lapply(c("Daytime (06-17)", "Night (18-05)"), function(g) {
+  d <- prep(g)
+  dplyr::bind_rows(lapply(c("hot_day", "heatwave", "hot_night"), function(e)
+    dplyr::bind_rows(lapply(outcomes, function(o) {
+      r <- tryCatch(res_bin(fit_bin(d, o, e)), error = function(err) NULL)
+      if (is.null(r)) return(NULL)
+      cbind(group = g, exposure = e, outcome = o, r$cum)
+    }))))
+}))
+stopifnot(nrow(tod) > 0)
+x <- dplyr::inner_join(dplyr::filter(tod, group == "Night (18-05)"),
+                       dplyr::filter(tod, group == "Daytime (06-17)"),
+                       by = c("exposure", "outcome"), suffix = c("_n", "_d"))
+data.frame(exposure = expo_labels[x$exposure], outcome = outcome_labels[x$outcome],
+           night = pct(data.frame(rr = x$rr_n, lo = x$lo_n, hi = x$hi_n, log_rr = x$log_rr_n, se = x$se_n)),
+           daytime = pct(data.frame(rr = x$rr_d, lo = x$lo_d, hi = x$hi_d, log_rr = x$log_rr_d, se = x$se_d)),
+           ratio_ci(x$log_rr_n, x$se_n, x$log_rr_d, x$se_d)) |>
+  knitr::kable(caption = "Cumulative change, lags 0–3; ratio > 1 = larger effect at night")
+readr::write_csv(tod, file.path(out_dir, "summer_day_night.csv"))
+```
+
+## 10. Sensitivity checks
+
+All cumulative over lags 0–3 unless stated; compare each row with the
+main result for the same exposure in section 5.
+
+```{r sensitivity}
+na_years <- function(d, keep) dplyr::mutate(d, dplyr::across(dplyr::all_of(outcomes),
+                                                              ~ ifelse(keep, .x, NA)))
+sens <- dplyr::bind_rows(
+  cbind(check = "Hot day ≥ 85 °F",                  run_grid(city, "hot_day_85")),
+  cbind(check = paste0("Hot day ≥ ", p95_tmax, " °F (95th pct)"), run_grid(city, "hot_day_p95")),
+  cbind(check = "Heat wave ≥ 3 days",               run_grid(city, "heatwave_3d")),
+  cbind(check = "Hot night ≥ 75 °F",                run_grid(city, "hot_night_75")),
+  cbind(check = paste0("Hot night ≥ ", p95_tmin, " °F (95th pct)"), run_grid(city, "hot_night_p95")),
+  cbind(check = "Lags 0–7",                         long),
+  cbind(check = "Excluding 2020",                   run_grid(na_years(city, city$year != 2020), main_expos[1:3])),
+  cbind(check = "June–August only",                 run_grid(city, main_expos[1:3], months = core_summer)),
+  cbind(check = "Including 2026",                   run_grid(city26, main_expos[1:3])),
+  cbind(check = "2015–2018 record system only",     run_grid(na_years(city, city$year <= 2018), main_expos[1:3])),
+  cbind(check = "2019–2025 record system only",     run_grid(na_years(city, city$year >= 2019), main_expos[1:3])))
+
+sens |>
+  dplyr::mutate(change = pct(sens), outcome = outcome_labels[outcome]) |>
+  dplyr::select(check, exposure, exposed_days, outcome, change) |>
+  dplyr::group_by(check, exposure) |>
+  dplyr::mutate(exposed_days = min(exposed_days)) |>
+  dplyr::ungroup() |>
+  tidyr::pivot_wider(names_from = outcome, values_from = change) |>
+  knitr::kable(caption = "Cumulative change (95% CI); exposed_days = summer days with that exposure")
+readr::write_csv(sens, file.path(out_dir, "summer_sensitivity.csv"))
+```
+
+## 11. Outputs
+
+```{r outputs}
+list.files(out_dir, full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

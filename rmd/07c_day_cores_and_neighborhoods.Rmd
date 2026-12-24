@@ -1,0 +1,155 @@
+---
+title: "07c – Daytime (3 pm) cores and tract neighbourhood names for the website"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+Two small exports for the website (heat and place names only, no crime data):
+
+1.  **Daytime cores** (`heat_island_cores_day_3pm.geojson`): the hottest 10% of \~100 m cells at **3 pm on July 22, 2019**, in patches of at least 5 ha. This uses exactly the `03b` method used for the whole-week and 3 am cores, so the swipe map can compare 3 pm and 3 am cores like for like.
+2.  **Neighbourhood names** (`tract_neighborhood.csv`): each 2020 tract's neighbourhood, from Analyze Boston's *Boston Neighborhood Boundaries Approximated by 2020 Census Tracts*. Because those neighbourhoods are built from whole tracts, each tract is assigned to the neighbourhood that covers most of its area (the overlap should be close to 100%; the script prints any that are not).
+
+**Download first** (put the GeoJSON or the unzipped shapefile in `data/raw/neighborhoods/`): <https://data.boston.gov/dataset/boston-neighborhood-boundaries-approximated-by-2020-census-tracts>
+
+Inputs are read only. Outputs go to `data/site/`; copy them to `site/data/` afterwards.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 7)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+core_top_share <- 0.10   # as in 03b
+core_min_ha    <- 5      # as in 03b
+smooth_ft      <- 60     # as in 03b
+ft2_to_m2      <- 0.3048006^2
+
+f_3pm    <- "data/clean/heat/ta_3pm_100m.tif"                 # from 01
+tracts_f <- "data/raw/tracts/census_tracts_boston_2020.json"
+nb_dir   <- "data/raw/neighborhoods"
+out_dir  <- "data/site"
+stopifnot(file.exists(f_3pm), file.exists(tracts_f), dir.exists(nb_dir))
+```
+
+## 1. Daytime (3 pm) cores, same method as 03b
+
+```{r cores}
+make_cores <- function(r, top_share, min_ha, label) {
+  v   <- terra::values(r, mat = FALSE)
+  thr <- quantile(v, 1 - top_share, na.rm = TRUE)
+  hot <- terra::ifel(r >= thr, 1, NA)
+  pt  <- terra::patches(hot, directions = 8)
+
+  cell_m2 <- prod(terra::res(r)) * ft2_to_m2
+  fr <- terra::freq(pt)
+  fr$area_ha <- fr$count * cell_m2 / 1e4
+  keep <- fr$value[fr$area_ha >= min_ha]
+
+  pt_keep <- terra::classify(pt, cbind(keep, keep), others = NA)
+  poly <- terra::as.polygons(pt_keep, dissolve = TRUE) |> sf::st_as_sf()
+  names(poly)[1] <- "patch"
+  poly <- poly |>
+    sf::st_buffer(smooth_ft) |> sf::st_buffer(-smooth_ft) |>
+    sf::st_make_valid()
+
+  poly$core_id   <- paste0(label, "_", seq_len(nrow(poly)))
+  poly$area_ha   <- round(as.numeric(sf::st_area(poly)) * ft2_to_m2 / 1e4, 1)
+  poly$threshold <- unname(thr)
+  cat(label, ": threshold", round(thr, 2), "°F | patches", nrow(fr),
+      "| kept (>=", min_ha, "ha)", length(keep), "\n")
+  poly
+}
+
+r_3pm <- terra::rast(f_3pm); names(r_3pm) <- "ta_3pm"
+cores_3pm <- make_cores(r_3pm, core_top_share, core_min_ha, "day")
+cores_3pm$ta3pm_mean <- round(exactextractr::exact_extract(r_3pm, cores_3pm, "mean", progress = FALSE), 1)
+
+cores_out <- cores_3pm |>
+  dplyr::select(core_id, area_ha, ta3pm_mean, threshold) |>
+  sf::st_transform(2249) |>
+  sf::st_simplify(preserveTopology = TRUE, dTolerance = 30) |>   # as in 07
+  sf::st_transform(4326)
+sf::st_write(cores_out, file.path(out_dir, "heat_island_cores_day_3pm.geojson"),
+             delete_dsn = TRUE, quiet = TRUE)
+
+knitr::kable(sf::st_drop_geometry(cores_out), caption = "Daytime (3 pm) cores")
+```
+
+```{r cores-map}
+cores_3am <- sf::st_read(file.path(out_dir, "heat_island_cores_night_3am.geojson"), quiet = TRUE)
+tr <- sf::st_read(tracts_f, quiet = TRUE) |> sf::st_transform(4326)
+ggplot() +
+  geom_sf(data = tr, fill = "grey95", colour = "grey80", linewidth = 0.1) +
+  geom_sf(data = cores_out, aes(colour = "3 pm cores"), fill = NA, linewidth = 0.7) +
+  geom_sf(data = cores_3am, aes(colour = "3 am cores"), fill = NA, linewidth = 0.7) +
+  scale_colour_manual(values = c("3 pm cores" = "#d94801", "3 am cores" = "#08306b"), name = NULL) +
+  labs(title = "Hottest 10% of cells at 3 pm and at 3 am, July 22, 2019") +
+  theme_void() + theme(legend.position = "bottom")
+```
+
+## 2. Tract neighbourhood names
+
+```{r neighborhoods}
+nb_file <- list.files(nb_dir, pattern = "\\.(geojson|json|shp)$", full.names = TRUE, recursive = TRUE)
+cat("Neighbourhood file(s):", nb_file, "\n")
+stopifnot(length(nb_file) >= 1)
+nb <- sf::st_read(nb_file[1], quiet = TRUE) |> sf::st_make_valid()
+cat("Columns:", paste(names(nb), collapse = ", "), "\n")
+
+# Pick the neighbourhood-name column; if this picks the wrong one, set it by hand here
+name_col <- grep("^(neighborhood|neighbourhood|nbhd|name|bra_pd|blockgr2020_name)",
+                 names(nb), value = TRUE, ignore.case = TRUE)[1]
+stopifnot(!is.na(name_col))
+cat("Using column:", name_col, "| neighbourhoods:", dplyr::n_distinct(nb[[name_col]]), "\n")
+
+id <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+tr_p <- sf::st_transform(tr, 2249) |> sf::st_make_valid() |>
+  dplyr::mutate(tract_area = as.numeric(sf::st_area(geometry)))
+nb_p <- sf::st_transform(nb, 2249) |> dplyr::select(neighborhood = dplyr::all_of(name_col))
+
+ov <- suppressWarnings(sf::st_intersection(dplyr::select(tr_p, GEOID = dplyr::all_of(id), tract_area), nb_p))
+ov$share <- as.numeric(sf::st_area(ov)) / ov$tract_area
+best <- sf::st_drop_geometry(ov) |>
+  dplyr::group_by(GEOID) |>
+  dplyr::slice_max(share, n = 1, with_ties = FALSE) |>
+  dplyr::ungroup() |>
+  dplyr::mutate(share = round(share, 3),
+                # tracts mostly outside every neighbourhood (e.g. 9815.02, mostly in Revere) get no name
+                neighborhood = ifelse(share >= 0.5, neighborhood, NA_character_))
+
+nbh <- dplyr::select(best, GEOID, neighborhood)
+readr::write_csv(nbh, file.path(out_dir, "tract_neighborhood.csv"))
+
+cat("Tracts:", nrow(tr), "| assigned:", nrow(nbh), "| not assigned:",
+    paste(setdiff(tr[[id]], nbh$GEOID), collapse = ", "), "\n")
+```
+
+Tracts that are not almost entirely inside one neighbourhood (check these):
+
+```{r nb-check}
+best |> dplyr::filter(share < 0.9) |> knitr::kable()
+nbh |> dplyr::count(neighborhood, name = "tracts") |> knitr::kable()
+```
+
+## 3. Checks
+
+```{r checks}
+stopifnot(!anyDuplicated(nbh$GEOID))
+for (f in c("heat_island_cores_day_3pm.geojson", "tract_neighborhood.csv")) {
+  cat(f, ":", round(file.size(file.path(out_dir, f)) / 1024), "KB\n")
+}
+```
+
+```{r session}
+sessionInfo()
+```

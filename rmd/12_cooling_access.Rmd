@@ -1,0 +1,296 @@
+---
+title: "12 – Cooling access: where and when cooling spaces are open"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Question
+
+Are public cooling spaces near the residents of Boston's hottest and
+highest-poverty neighborhoods, and are they open in the evening, when the
+heat effects on violence are larger?
+
+**Cooling spaces**
+
+- **BCYF cooling centers, 2026:** the official list opened during a heat
+  emergency, with hours (`BCYF_Cooling_Centers_2026.docx`).
+- **All BCYF community centers:** 35 sites (`community_centers.json`). Hours
+  are not in the file, so these show where evening cooling *could* be offered
+  if hours were extended.
+- **BCYF pools:** 18 sites (`community_center_pools.json`), locations only.
+- **Public libraries:** Boston Public Library branches with their closing times,
+  entered from bpl.org/locations (`library_locations_manual.csv`); the MassGIS
+  layer (`LIBRARIES_PT.shp`) is used only if that file is missing.
+
+**Access** is measured for residents, not tracts: each 2020 census block's
+population is placed at a point inside the block, and its straight-line
+distance to the nearest space is measured. Shares are given within 800 m
+(about a 10–15 minute walk, since streets are longer than a straight line)
+and 1,200 m. Results are summarized by heat zone (`03`) and poverty fifth
+(as in `09`).
+
+**Inputs only read.** Outputs go to `data/clean/cooling/`. Nothing is
+geocoded from the internet: cooling centers are placed by matching them to
+the BCYF community center file, and any that don't match are listed for you
+to locate.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 7)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+raw <- "data/raw/cooling"
+f_doc   <- file.path(raw, "BCYF_Cooling_Centers_2026.docx")
+f_cc    <- file.path(raw, "community_centers.json")
+f_pool  <- file.path(raw, "community_center_pools.json")
+f_lib   <- file.path(raw, "libraries/LIBRARIES_PT.shp")
+f_manual <- file.path(raw, "cooling_center_locations_manual.csv")   # optional, for unmatched centers
+f_tr20  <- "data/raw/tracts/census_tracts_boston_2020.json"
+f_z20   <- "data/clean/zones/tract_zones_vulnerability_2020.csv"    # 03
+f_lu20  <- "data/clean/landuse/tract_landuse_2020.csv"              # 04c
+f_lc19  <- "data/clean/landcover/tract_landcover_2019.csv"          # 08b (same tract set as 09)
+out_dir <- "data/clean/cooling"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_doc), file.exists(f_cc), file.exists(f_pool), file.exists(f_lib),
+          file.exists(f_tr20), file.exists(f_z20), file.exists(f_lu20), file.exists(f_lc19))
+crs_m <- 26986            # Massachusetts State Plane (meters)
+dists <- c(800, 1200)
+evening <- 18             # "open in the evening" = open at 6 pm or later
+```
+
+## 1. Cooling centers and their hours (from the 2026 list)
+
+The document repeats the same table in several languages; the first (English)
+row for each center is kept.
+
+```{r doc}
+tmp <- tempfile(); dir.create(tmp)
+utils::unzip(f_doc, files = "word/document.xml", exdir = tmp)
+xml <- paste(readLines(file.path(tmp, "word/document.xml"), warn = FALSE, encoding = "UTF-8"), collapse = "")
+rows <- strsplit(xml, "</w:tr>", fixed = TRUE)[[1]]
+cells <- lapply(rows, function(r) {
+  cs <- strsplit(r, "</w:tc>", fixed = TRUE)[[1]]
+  trimws(gsub("\\s+", " ", gsub("<[^>]+>", "", cs)))
+})
+tab <- do.call(rbind, lapply(cells, function(cs) {
+  cs <- cs[cs != ""]
+  if (length(cs) >= 4 && grepl("\\d{3}-\\d{3}-\\d{4}", cs[3]) && grepl("^BCYF", cs[1]))
+    data.frame(name = cs[1], address = cs[2], phone = cs[3], hours = cs[4]) else NULL
+}))
+tab <- tab[!duplicated(tab$name), ]
+
+to_hour <- function(h, ampm) as.numeric(h) + ifelse(tolower(ampm) == "p" & as.numeric(h) < 12, 12, 0)
+m <- regmatches(tab$hours, regexec("(\\d{1,2})(?::\\d{2})?\\s*([ap])\\.?m\\.?.*?(\\d{1,2})(?::\\d{2})?\\s*([ap])\\.?m", tab$hours, perl = TRUE))
+tab$opens  <- sapply(m, function(x) if (length(x) == 5) to_hour(x[2], x[3]) else NA)
+tab$closes <- sapply(m, function(x) if (length(x) == 5) to_hour(x[4], x[5]) else NA)
+knitr::kable(tab, caption = "BCYF cooling centers, 2026 list")
+cat("Cooling centers:", nrow(tab), "| open at 6 pm or later:", sum(tab$closes > evening, na.rm = TRUE),
+    "| latest closing hour:", max(tab$closes, na.rm = TRUE), "\n")
+stopifnot(nrow(tab) >= 10, !any(is.na(tab$closes)))
+```
+
+## 2. Locations
+
+```{r locations}
+norm_addr <- function(a) {
+  a <- tolower(sub(",.*$", "", a))
+  a <- gsub("\\bstreet\\b", "st", a); a <- gsub("\\bavenue\\b", "ave", a)
+  a <- gsub("\\broad\\b", "rd", a);   a <- gsub("\\bhighway\\b", "hwy", a)
+  a <- gsub("[^a-z0-9 ]", "", a)
+  w <- strsplit(trimws(a), " +")
+  sapply(w, function(x) paste(head(x, 2), collapse = " "))   # number + first word of street
+}
+norm_name <- function(n) {
+  n <- tolower(gsub("\\(.*?\\)|\\*", "", n))
+  n <- gsub("\\bbcyf\\b|\\bcommunity center\\b|\\bsenior center\\b", "", n)
+  trimws(gsub("\\s+", " ", n))
+}
+
+cc <- sf::st_read(f_cc, quiet = TRUE) |> sf::st_transform(crs_m)
+cc_centers <- dplyr::filter(cc, !grepl("pool", SITE, ignore.case = TRUE))
+pools <- sf::st_read(f_pool, quiet = TRUE) |> sf::st_transform(crs_m)
+
+# Match each cooling center to a BCYF site by address, then by name
+cc_key <- data.frame(i = seq_len(nrow(cc)), addr = norm_addr(cc$STREET), nm = norm_name(cc$SITE))
+tab$addr <- norm_addr(tab$address); tab$nm <- norm_name(tab$name)
+tab$match_i <- sapply(seq_len(nrow(tab)), function(k) {
+  hit <- cc_key$i[cc_key$addr == tab$addr[k]]
+  if (!length(hit)) hit <- cc_key$i[cc_key$nm == tab$nm[k]]
+  if (length(hit)) hit[1] else NA_integer_
+})
+tab$matched_to <- ifelse(is.na(tab$match_i), NA, cc$SITE[tab$match_i])
+knitr::kable(tab[, c("name", "address", "matched_to")], caption = "Cooling centers matched to BCYF site locations")
+
+unmatched <- tab$name[is.na(tab$match_i)]
+if (length(unmatched)) {
+  cat("Not matched:", paste(unmatched, collapse = "; "), "\n")
+  if (file.exists(f_manual)) {
+    man <- readr::read_csv(f_manual, show_col_types = FALSE)   # columns: name, lon, lat
+    cat("Using", nrow(man), "locations from", f_manual, "\n")
+  } else {
+    cat("To include them, create", f_manual, "with columns name, lon, lat (from the city's map), then re-knit.\n")
+    man <- data.frame(name = character(), lon = numeric(), lat = numeric())
+  }
+} else man <- data.frame(name = character(), lon = numeric(), lat = numeric())
+
+cool <- dplyr::bind_rows(
+  sf::st_sf(tab[!is.na(tab$match_i), c("name", "opens", "closes")],
+            geometry = sf::st_geometry(cc)[tab$match_i[!is.na(tab$match_i)]]),
+  if (nrow(man)) sf::st_as_sf(dplyr::inner_join(tab[, c("name", "opens", "closes")], man, by = "name"),
+                              coords = c("lon", "lat"), crs = 4326) |> sf::st_transform(crs_m))
+cat("Cooling centers placed:", nrow(cool), "of", nrow(tab), "\n")
+
+# Boston boundary and libraries inside it
+tr <- sf::st_read(f_tr20, quiet = TRUE)
+id <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+tr <- tr |> dplyr::transmute(GEOID = as.character(.data[[id]])) |> sf::st_make_valid() |> sf::st_transform(crs_m)
+boston <- sf::st_union(tr)
+lib_all <- sf::st_read(f_lib, quiet = TRUE) |> sf::st_transform(crs_m)
+lib_all <- lib_all[lengths(sf::st_intersects(lib_all, boston)) > 0, ]
+print(table(lib_all$TYPE, useNA = "ifany"))
+# MassGIS: public library branches share the LIBKEY of their parent library,
+# so Boston Public Library branches are the rows with the main library's LIBKEY
+bpl_key <- unique(lib_all$LIBKEY[lib_all$NAME == "BOSTON PUBLIC LIBRARY"])
+stopifnot(length(bpl_key) == 1)
+lib_gis <- dplyr::filter(lib_all, LIBKEY == bpl_key)
+# Boston Public Library branches with closing times, entered by hand from bpl.org/locations
+# (columns name, address, lon, lat, Open_until). When present, this list replaces the MassGIS
+# layer, which misses some branches. Branches whose Open_until is not a time (e.g. closed) are left out.
+f_lib_manual <- file.path(raw, "library_locations_manual.csv")
+if (file.exists(f_lib_manual)) {
+  lm <- readr::read_csv(f_lib_manual, show_col_types = FALSE)
+  names(lm) <- tolower(names(lm))
+  lm$closes <- suppressWarnings(as.numeric(sub(":.*$", "", lm$open_until)) +
+                                  as.numeric(sub("^.*:", "", lm$open_until)) / 60)
+  cat("Branches in", f_lib_manual, ":", nrow(lm), "\n")
+  if (any(!is.na(lm$closes) & (lm$lon > -70 | lm$lon < -72 | lm$lat < 42 | lm$lat > 43)))
+    stop("A library's coordinates are outside Boston (check the sign of lon): ",
+         paste(lm$name[!is.na(lm$closes) & (lm$lon > -70 | lm$lon < -72)], collapse = ", "))
+  left_out <- lm$name[is.na(lm$closes)]
+  if (length(left_out)) cat("Left out (no closing time, e.g. closed):", paste(left_out, collapse = "; "), "\n")
+  lib <- sf::st_as_sf(dplyr::filter(lm, !is.na(closes)) |>
+                        dplyr::transmute(NAME = name, ADDRESS = gsub("\\s*\n\\s*", ", ", address), TOWN = "BOSTON", closes, lon, lat),
+                      coords = c("lon", "lat"), crs = 4326) |> sf::st_transform(crs_m)
+} else {
+  lib <- dplyr::transmute(lib_gis, NAME, ADDRESS, TOWN, closes = NA_real_)
+}
+knitr::kable(sf::st_drop_geometry(lib)[, c("NAME", "ADDRESS", "closes")],
+             caption = "Boston Public Library locations (check this list)")
+cat("BCYF community centers:", nrow(cc_centers), "| pools:", nrow(pools), "| libraries:", nrow(lib), "\n")
+```
+
+## 3. Residents: 2020 census blocks
+
+```{r blocks}
+z  <- readr::read_csv(f_z20, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, heat_zone, pct_poverty)
+lc <- readr::read_csv(f_lc19, col_types = readr::cols(GEOID = "c")) |> dplyr::select(GEOID)
+tz <- dplyr::inner_join(z, lc, by = "GEOID") |> dplyr::mutate(pov_q = dplyr::ntile(pct_poverty, 5))
+
+blk <- tigris::blocks(state = "MA", county = "Suffolk", year = 2020, progress_bar = FALSE) |>
+  dplyr::transmute(block = GEOID20, pop = as.numeric(POP20)) |>
+  dplyr::filter(pop > 0) |>
+  sf::st_transform(crs_m) |>
+  sf::st_point_on_surface()
+blk <- sf::st_join(blk, tr, join = sf::st_within) |>
+  dplyr::inner_join(tz, by = "GEOID")
+cat("Blocks with residents in analysis tracts:", nrow(blk), "| residents:", sum(blk$pop), "\n")
+```
+
+## 4. Distance to the nearest cooling space
+
+```{r distance}
+near_m <- function(pts, sites) if (nrow(sites) == 0) rep(NA_real_, nrow(pts)) else
+  as.numeric(sf::st_distance(pts, sites[sf::st_nearest_feature(pts, sites), ], by_element = TRUE))
+any_space <- rbind(sf::st_sf(geometry = sf::st_geometry(cc_centers)),
+                   sf::st_sf(geometry = sf::st_geometry(lib)))
+blk <- blk |> dplyr::mutate(
+  d_cooling   = near_m(blk, cool),
+  d_cooling_evening = near_m(blk, dplyr::filter(cool, closes > evening)),
+  d_bcyf      = near_m(blk, cc_centers),
+  d_pool      = near_m(blk, pools),
+  d_library   = near_m(blk, lib),
+  d_bcyf_or_library = near_m(blk, any_space),
+  d_library_evening = near_m(blk, dplyr::filter(lib, !is.na(closes) & closes > evening)),
+  d_any_evening = near_m(blk, rbind(sf::st_sf(geometry = sf::st_geometry(dplyr::filter(cool, closes > evening))),
+                                    sf::st_sf(geometry = sf::st_geometry(dplyr::filter(lib, !is.na(closes) & closes > evening))))))
+cat("Libraries open after 6 pm (closing later than 18:00):", sum(lib$closes > evening, na.rm = TRUE), "of", nrow(lib), "\n")
+
+share <- function(d, km) ifelse(all(is.na(d)), 0, sum(blk$pop[!is.na(d) & d <= km]) / sum(blk$pop))
+summ <- function(group_var) {
+  vars <- c(`2026 cooling center` = "d_cooling", `2026 cooling center open at 6 pm or later` = "d_cooling_evening",
+            `any BCYF community center` = "d_bcyf", `BCYF pool` = "d_pool", `public library` = "d_library",
+            `BCYF center or library` = "d_bcyf_or_library",
+            `library open after 6 pm` = "d_library_evening",
+            `cooling center or library open after 6 pm` = "d_any_evening")
+  dplyr::bind_rows(lapply(dists, function(km) dplyr::bind_rows(lapply(names(vars), function(v) {
+    blk |> sf::st_drop_geometry() |>
+      dplyr::group_by(group = .data[[group_var]]) |>
+      dplyr::summarise(residents = sum(pop),
+                       share = sum(pop[!is.na(.data[[vars[[v]]]]) & .data[[vars[[v]]]] <= km]) / sum(pop),
+                       median_distance_m = round(stats::median(rep(.data[[vars[[v]]]], pop))),
+                       .groups = "drop") |>
+      dplyr::mutate(space = v, within_m = km, by = group_var)
+  }))))
+}
+res <- dplyr::bind_rows(summ("heat_zone"), summ("pov_q"))
+readr::write_csv(res, file.path(out_dir, "cooling_access.csv"))
+readr::write_csv(sf::st_drop_geometry(blk), file.path(out_dir, "cooling_access_blocks.csv"))
+sf::st_write(cool, file.path(out_dir, "cooling_centers_2026.geojson"), delete_dsn = TRUE, quiet = TRUE)
+sf::st_write(dplyr::transmute(cc_centers, name = SITE, street = STREET, neighborhood = NEIGH),
+             file.path(out_dir, "bcyf_centers.geojson"), delete_dsn = TRUE, quiet = TRUE)
+sf::st_write(dplyr::transmute(lib, name = NAME, street = ADDRESS, closes),
+             file.path(out_dir, "bpl_libraries.geojson"), delete_dsn = TRUE, quiet = TRUE)
+```
+
+```{r tables, results = "asis"}
+for (b in c("heat_zone", "pov_q")) for (km in dists) {
+  res |> dplyr::filter(by == b, within_m == km) |>
+    dplyr::transmute(space, group, residents,
+                     `share within` = sprintf("%.0f%%", 100 * share), median_distance_m) |>
+    tidyr::pivot_wider(names_from = group, values_from = c(`share within`, residents, median_distance_m)) |>
+    knitr::kable(caption = sprintf("Residents within %d m (straight line), by %s (1 = coolest / lowest poverty, 5 = hottest / highest poverty)",
+                                   km, ifelse(b == "heat_zone", "heat zone", "poverty fifth"))) |>
+    print()
+  cat("\n\n")
+}
+```
+
+## 5. Map
+
+```{r map}
+z_tr <- dplyr::left_join(tr, tz, by = "GEOID")
+ggplot() +
+  geom_sf(data = z_tr, aes(fill = factor(heat_zone)), colour = "white", linewidth = 0.05) +
+  geom_sf(data = cc_centers, shape = 1, size = 2, colour = "grey20") +
+  geom_sf(data = lib, shape = 2, size = 1.6, colour = "grey20") +
+  geom_sf(data = cool, shape = 19, size = 2.4, colour = "#08519c") +
+  scale_fill_brewer(palette = "YlOrRd", na.value = "grey90", name = "Heat zone") +
+  labs(caption = "Filled blue: 2026 cooling center (all close by 5 pm). Open circle: other BCYF center. Triangle: library.") +
+  theme_void()
+```
+
+## Reading the results
+
+Write here, in your own words: how far residents of the hottest and
+highest-poverty tracts are from a cooling center; that no 2026 cooling center
+is open in the evening (if that holds); and how much evening coverage existing
+community centers and libraries could add if their hours were extended. Note
+the limits: straight-line distance, hours only for the 2026 cooling-center
+list, regular hours of centers, pools and libraries not included, and access
+is not the same as use.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

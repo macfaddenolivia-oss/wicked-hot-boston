@@ -1,0 +1,201 @@
+---
+title: "05c – PRISM 800 m daily temperature for each tract"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+Give every census tract its own daily maximum and minimum temperature from PRISM (800 m grid, daily, free since March 2025), instead of one Logan value for the whole city.
+
+Downloading the daily 800 m grids for the whole country would be thousands of large files. Instead, PRISM's **Data Explorer bulk option** returns daily values for up to 500 points in one request. This script works in two steps:
+
+1.  **Step 1 (runs now):** writes one point per tract (a point inside each 2020 analysis tract, in latitude/longitude) plus Logan airport, to upload to the PRISM Data Explorer.
+2.  **Step 2 (runs once the PRISM file is in `data/raw/weather/prism/`):** reads the PRISM output, checks it against Logan, and saves tract × day temperatures to `data/clean/weather/prism_tract_daily.csv`.
+
+Raw files are read only.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+f_tr20   <- "data/raw/tracts/census_tracts_boston_2020.json"
+f_zones  <- "data/clean/zones/tract_zones_vulnerability_2020.csv"
+f_logan  <- "data/clean/weather/logan_daily.csv"
+raw_dir  <- "data/raw/weather/prism"
+pts_file <- "data/clean/weather/prism_points.csv"
+out_file <- "data/clean/weather/prism_tract_daily.csv"
+dir.create(raw_dir, recursive = TRUE, showWarnings = FALSE)
+
+prism_files <- list.files(raw_dir, pattern = "\\.csv$", full.names = TRUE)
+have_prism <- length(prism_files) > 0
+cat("PRISM files found:", length(prism_files), "\n")
+```
+
+## 1. Step 1 – Points to upload
+
+```{r points}
+tr <- sf::st_read(f_tr20, quiet = TRUE)
+id <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+zones <- readr::read_csv(f_zones, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, heat_zone, uhii_mean)
+
+pts <- tr |>
+  dplyr::transmute(GEOID = as.character(.data[[id]])) |>
+  dplyr::filter(GEOID %in% zones$GEOID) |>
+  sf::st_transform(2249) |> sf::st_point_on_surface() |> sf::st_transform(4326)
+xy <- sf::st_coordinates(pts)
+points <- data.frame(Latitude = round(xy[, "Y"], 5), Longitude = round(xy[, "X"], 5),
+                     Name = paste0("T", pts$GEOID))
+points <- rbind(points, data.frame(Latitude = 42.36057, Longitude = -71.00975, Name = "LOGAN"))
+# PRISM bulk format: latitude, longitude, name (<= 12 characters), no header
+stopifnot(all(nchar(points$Name) <= 12))
+utils::write.table(points, pts_file, sep = ",", row.names = FALSE, col.names = FALSE, quote = FALSE)
+cat("Points written:", nrow(points), "(limit 500) to", pts_file, "\n")
+head(points)
+```
+
+```{r map-points, fig.height = 6}
+ggplot() +
+  geom_sf(data = sf::st_transform(tr, 4326), fill = "grey95", colour = "grey70", linewidth = 0.2) +
+  geom_point(data = points, aes(Longitude, Latitude, colour = Name == "LOGAN"), size = 0.8) +
+  scale_colour_manual(values = c(`FALSE` = "#cb181d", `TRUE` = "#2171b5"),
+                      labels = c(`FALSE` = "Tract point", `TRUE` = "Logan"), name = NULL) +
+  theme_void()
+```
+
+## 2. Step 2 – Read PRISM output
+
+Daily requests are limited to 12 months, so there is one PRISM file per year; all CSV files in `data/raw/weather/prism/` are read. Each starts with metadata lines, then a header row; the parser finds the header row (the line with "Date" and "tmax"/"tmin") and the columns by name.
+
+```{r read-prism, eval = have_prism}
+read_prism <- function(f) {
+  lines <- readLines(f, warn = FALSE)
+  h <- which(grepl("date", lines, ignore.case = TRUE) & grepl("tmax|tmin", lines, ignore.case = TRUE))[1]
+  if (is.na(h)) stop("No header row with 'Date' and 'tmax/tmin' found in ", f)
+  x <- readr::read_csv(f, skip = h - 1, col_types = readr::cols(.default = "c"))
+  nm <- names(x)
+  col_tmax <- grep("^tmax", nm, ignore.case = TRUE, value = TRUE)[1]
+  col_tmin <- grep("^tmin", nm, ignore.case = TRUE, value = TRUE)[1]
+  col_td   <- grep("^tdmean", nm, ignore.case = TRUE, value = TRUE)[1]
+  units_f <- grepl("F", col_tmax)
+  col_name <- grep("^name$", nm, ignore.case = TRUE, value = TRUE)[1]
+  col_date <- grep("date", nm, ignore.case = TRUE, value = TRUE)[1]
+  x |>
+    dplyr::transmute(Name = .data[[col_name]], date = as.Date(.data[[col_date]]),
+                     tmax = as.numeric(.data[[col_tmax]]), tmin = as.numeric(.data[[col_tmin]]),
+                     td = if (!is.na(col_td)) as.numeric(.data[[col_td]]) else NA_real_) |>
+    dplyr::mutate(tmax_f = if (units_f) tmax else tmax * 9 / 5 + 32,
+                  tmin_f = if (units_f) tmin else tmin * 9 / 5 + 32,
+                  tdmean_f = if (units_f) td else td * 9 / 5 + 32) |>
+    dplyr::select(Name, date, tmax_f, tmin_f, tdmean_f)
+}
+pr <- dplyr::bind_rows(lapply(prism_files, read_prism)) |> dplyr::distinct(Name, date, .keep_all = TRUE)
+
+pr |> dplyr::summarise(locations = dplyr::n_distinct(Name), first = min(date), last = max(date),
+                       rows = dplyr::n(), missing_tmax = sum(is.na(tmax_f))) |> knitr::kable()
+cat("Points uploaded but missing from the PRISM output:",
+    length(setdiff(points$Name, unique(pr$Name))), "\n")
+```
+
+## 3. Align the PRISM day with the calendar day
+
+PRISM's day is the **24 hours ending at 12:00 UTC** (7–8am in Boston) on the date shown. So the maximum labelled 15 July was mostly reached on the afternoon of **14 July**, while the minimum labelled 15 July is usually the early morning of 15 July. This check compares the PRISM cell at Logan with the Logan station at shifts of −1, 0 and +1 days and applies the best-matching shift to each variable. (Dew point is a 24-hour mean spanning both days and is left as labelled.)
+
+```{r align, eval = have_prism}
+logan <- readr::read_csv(f_logan, col_types = readr::cols(date = "D", .default = "d"))
+pl <- dplyr::filter(pr, Name == "LOGAN")
+shift_cor <- function(var_p, var_s) sapply(c(-1, 0, 1), function(k) {
+  x <- dplyr::inner_join(dplyr::transmute(pl, date = date + k, v = .data[[var_p]]),
+                         dplyr::transmute(logan, date, s = .data[[var_s]]), by = "date")
+  cor(x$v, x$s, use = "complete.obs")
+})
+al <- data.frame(shift_days = c(-1, 0, 1),
+                 cor_tmax = round(shift_cor("tmax_f", "tmax_f"), 3),
+                 cor_tmin = round(shift_cor("tmin_f", "tmin_f"), 3))
+knitr::kable(al, caption = "Correlation of PRISM (Logan cell) with Logan station, by shift")
+k_tmax <- al$shift_days[which.max(al$cor_tmax)]
+k_tmin <- al$shift_days[which.max(al$cor_tmin)]
+cat("Shift applied: tmax", k_tmax, "day(s); tmin", k_tmin, "day(s)\n")
+
+pr <- dplyr::full_join(
+  dplyr::transmute(pr, Name, date = date + k_tmax, tmax_f),
+  dplyr::transmute(pr, Name, date = date + k_tmin, tmin_f),
+  by = c("Name", "date")) |>
+  dplyr::left_join(dplyr::select(pr, Name, date, tdmean_f), by = c("Name", "date"))
+```
+
+## 4. Checks
+
+```{r checks, eval = have_prism}
+cmp <- pr |> dplyr::filter(Name == "LOGAN") |>
+  dplyr::inner_join(dplyr::select(logan, date, tmax_station = tmax_f, tmin_station = tmin_f), by = "date")
+data.frame(days = nrow(cmp),
+           cor_tmax = round(cor(cmp$tmax_f, cmp$tmax_station, use = "complete.obs"), 3),
+           mean_diff_tmax = round(mean(cmp$tmax_f - cmp$tmax_station, na.rm = TRUE), 2),
+           cor_tmin = round(cor(cmp$tmin_f, cmp$tmin_station, use = "complete.obs"), 3),
+           mean_diff_tmin = round(mean(cmp$tmin_f - cmp$tmin_station, na.rm = TRUE), 2)) |>
+  knitr::kable(caption = "PRISM grid cell at Logan vs the Logan station")
+
+tract_day <- pr |>
+  dplyr::filter(Name != "LOGAN") |>
+  dplyr::mutate(GEOID = sub("^T", "", Name)) |>
+  dplyr::select(GEOID, date, tmax_f, tmin_f, tdmean_f) |>
+  dplyr::left_join(zones, by = "GEOID")
+
+summer <- dplyr::filter(tract_day, as.integer(format(date, "%m")) %in% 6:8)
+summer |>
+  dplyr::group_by(heat_zone) |>
+  dplyr::summarise(tracts = dplyr::n_distinct(GEOID),
+                   mean_tmax = round(mean(tmax_f, na.rm = TRUE), 1),
+                   mean_tmin = round(mean(tmin_f, na.rm = TRUE), 1),
+                   days_90F_per_tract_year = round(sum(tmax_f >= 90, na.rm = TRUE) /
+                                                     dplyr::n_distinct(GEOID) /
+                                                     dplyr::n_distinct(format(date, "%Y")), 1),
+                   .groups = "drop") |>
+  knitr::kable(caption = "June–August PRISM temperatures by heat zone")
+
+tr_mean <- summer |> dplyr::group_by(GEOID, uhii_mean) |>
+  dplyr::summarise(tmax = mean(tmax_f, na.rm = TRUE), tmin = mean(tmin_f, na.rm = TRUE), .groups = "drop")
+cat("Correlation across tracts of summer mean PRISM tmax with UHII:",
+    round(cor(tr_mean$tmax, tr_mean$uhii_mean), 2),
+    "| tmin with UHII:", round(cor(tr_mean$tmin, tr_mean$uhii_mean), 2), "\n")
+
+# How much do tracts differ on the same day? (spread across tracts, summer)
+spread <- summer |> dplyr::group_by(date) |>
+  dplyr::summarise(range_tmax = max(tmax_f) - min(tmax_f), .groups = "drop")
+cat("Median same-day range of tmax across tracts (summer):", round(median(spread$range_tmax), 1), "°F\n")
+```
+
+```{r map-prism, eval = have_prism, fig.height = 6}
+tr_map <- sf::st_transform(tr, 4326) |>
+  dplyr::transmute(GEOID = as.character(.data[[id]])) |>
+  dplyr::inner_join(tr_mean, by = "GEOID")
+ggplot(tr_map) + geom_sf(aes(fill = tmax), colour = NA) +
+  scale_fill_distiller(palette = "YlOrRd", direction = 1, name = "°F") +
+  labs(title = "June–August mean daily max, PRISM 800 m") + theme_void()
+```
+
+## 5. Save
+
+```{r save, eval = have_prism}
+readr::write_csv(tract_day, out_file)
+out_file
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

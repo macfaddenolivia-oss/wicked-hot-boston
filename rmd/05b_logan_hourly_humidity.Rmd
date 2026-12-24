@@ -1,0 +1,223 @@
+---
+title: "05b – Boston Logan hourly humidity and daily heat index"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Purpose
+
+The NOAA daily file used in `05` has no humidity. This script reads
+NOAA's **hourly** observations for Boston Logan (Integrated Surface
+Database, "Global Hourly", station `72509014739`) and computes, for each
+local calendar day:
+
+- daily maximum and mean **heat index** (°F), using the US National
+  Weather Service formula (Rothfusz regression with NWS adjustments);
+- mean **dew point** (°F) and mean **relative humidity** (%);
+- the maximum hourly temperature, to check against the daily file from
+  `05`.
+
+Raw files are only read, never changed. Values that fail NOAA quality
+checks are set to missing. Output:
+`data/clean/weather/logan_daily_humidity.csv`, used by `06b` and `06c`
+when present.
+
+**Notes on the raw format:** `DATE` is in UTC and is converted to Boston
+local time. `TMP` and `DEW` look like `+0256,1` (tenths of °C, then a
+quality code); `+9999` means missing. Only routine hourly reports
+(`REPORT_TYPE` = `FM-15`) are used, to avoid counting special reports
+twice.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 5)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+raw_dir  <- "data/raw/weather/isd_hourly"                 # source A: NOAA Global Hourly
+f_iem    <- "data/raw/weather/iem_bos_hourly.csv"         # source B: Iowa Environmental Mesonet
+f_daily  <- "data/clean/weather/logan_daily.csv"          # from 05
+out_file <- "data/clean/weather/logan_daily_humidity.csv"
+min_hours <- 18          # hours needed for a valid day
+bad_qc    <- c("2", "3", "6", "7")   # NOAA ISD codes for suspect / erroneous values
+
+files <- if (dir.exists(raw_dir))
+  list.files(raw_dir, pattern = "\\.csv$", recursive = TRUE, full.names = TRUE) else character(0)
+wx_source <- if (length(files) > 0) "noaa" else if (file.exists(f_iem)) "iem" else stop("No hourly weather files found")
+cat("Using source:", wx_source, "\n")
+```
+
+## 1. Read hourly files (as text)
+
+Source A (NOAA Global Hourly) is used if present; otherwise source B
+(Iowa Environmental Mesonet, same Logan airport observations, already in
+local time).
+
+```{r read, eval = wx_source == "noaa"}
+raw <- dplyr::bind_rows(lapply(files, function(f)
+  readr::read_csv(f, col_types = readr::cols(.default = "c"),
+                  col_select = dplyr::any_of(c("STATION", "DATE", "NAME", "REPORT_TYPE", "TMP", "DEW"))) |>
+    dplyr::mutate(source_file = f)))
+
+raw |> dplyr::count(STATION, NAME) |> knitr::kable(caption = "Station(s) in the files")
+raw |> dplyr::count(REPORT_TYPE = trimws(REPORT_TYPE)) |> knitr::kable(caption = "Report types")
+cat("Rows:", nrow(raw), "\n")
+```
+
+## 2. Parse temperature and dew point
+
+```{r parse, eval = wx_source == "noaa"}
+parse_isd <- function(v) {
+  val <- suppressWarnings(as.numeric(sub(",.*$", "", v)))
+  qc  <- sub("^.*,", "", v)
+  ifelse(is.na(val) | val == 9999 | qc %in% bad_qc, NA, val / 10)   # °C
+}
+
+hourly <- raw |>
+  dplyr::filter(trimws(REPORT_TYPE) == "FM-15") |>
+  dplyr::mutate(
+    time_utc   = as.POSIXct(DATE, format = "%Y-%m-%dT%H:%M:%S", tz = "UTC"),
+    time_local = lubridate::with_tz(time_utc, "America/New_York"),
+    date       = as.Date(format(time_local, "%Y-%m-%d")),
+    hour       = as.integer(format(time_local, "%H")),
+    temp_c     = parse_isd(TMP),
+    dewpt_c    = parse_isd(DEW)) |>
+  dplyr::filter(!is.na(time_utc)) |>
+  # one observation per local hour (first if more than one)
+  dplyr::arrange(time_local) |>
+  dplyr::distinct(date, hour, .keep_all = TRUE)
+
+hourly |>
+  dplyr::summarise(hours = dplyr::n(),
+                   missing_temp = sum(is.na(temp_c)), missing_dewpt = sum(is.na(dewpt_c)),
+                   dewpt_above_temp = sum(dewpt_c > temp_c + 0.5, na.rm = TRUE),
+                   first = min(date), last = max(date)) |>
+  knitr::kable()
+```
+
+```{r iem, eval = wx_source == "iem"}
+# IEM columns: station, valid (local time), tmpf, dwpf (°F); "M" = missing
+raw <- readr::read_csv(f_iem, col_types = readr::cols(.default = "c"), comment = "#")
+raw |> dplyr::count(station) |> knitr::kable(caption = "Station(s) in the file")
+hourly <- raw |>
+  dplyr::mutate(
+    time_local = as.POSIXct(valid, format = "%Y-%m-%d %H:%M", tz = "America/New_York"),
+    date    = as.Date(format(time_local, "%Y-%m-%d")),
+    hour    = as.integer(format(time_local, "%H")),
+    temp_c  = (suppressWarnings(as.numeric(tmpf)) - 32) * 5 / 9,
+    dewpt_c = (suppressWarnings(as.numeric(dwpf)) - 32) * 5 / 9) |>
+  dplyr::filter(!is.na(time_local)) |>
+  dplyr::arrange(time_local) |>
+  dplyr::distinct(date, hour, .keep_all = TRUE)
+hourly |>
+  dplyr::summarise(hours = dplyr::n(), missing_temp = sum(is.na(temp_c)),
+                   missing_dewpt = sum(is.na(dewpt_c)), first = min(date), last = max(date)) |>
+  knitr::kable()
+```
+
+## 3. Relative humidity and heat index
+
+```{r heat-index}
+rh_from <- function(t_c, td_c)            # Magnus formula
+  pmin(100, 100 * exp(17.625 * td_c / (243.04 + td_c)) / exp(17.625 * t_c / (243.04 + t_c)))
+
+heat_index_f <- function(t_f, rh) {       # NWS algorithm
+  simple <- 0.5 * (t_f + 61 + (t_f - 68) * 1.2 + rh * 0.094)
+  full <- -42.379 + 2.04901523 * t_f + 10.14333127 * rh - 0.22475541 * t_f * rh -
+    0.00683783 * t_f^2 - 0.05481717 * rh^2 + 0.00122874 * t_f^2 * rh +
+    0.00085282 * t_f * rh^2 - 0.00000199 * t_f^2 * rh^2
+  adj_dry  <- ifelse(rh < 13 & t_f >= 80 & t_f <= 112,
+                     -((13 - rh) / 4) * sqrt((17 - abs(t_f - 95)) / 17), 0)
+  adj_humid <- ifelse(rh > 85 & t_f >= 80 & t_f <= 87, ((rh - 85) / 10) * ((87 - t_f) / 5), 0)
+  hi <- ifelse((simple + t_f) / 2 >= 80, full + adj_dry + adj_humid, simple)
+  ifelse(t_f < 50, t_f, hi)               # heat index is not meaningful in cold weather
+}
+
+hourly <- hourly |>
+  dplyr::mutate(temp_f  = temp_c * 9 / 5 + 32,
+                dewpt_f = dewpt_c * 9 / 5 + 32,
+                rh      = rh_from(temp_c, dewpt_c),
+                hi_f    = heat_index_f(temp_f, rh))
+
+# Check against NWS reference values: 90 °F & 50% RH -> about 95 °F; 96 °F & 65% -> about 121 °F
+round(heat_index_f(c(90, 96), c(50, 65)), 1)
+```
+
+## 4. Daily summaries
+
+```{r daily}
+daily_hum <- hourly |>
+  dplyr::group_by(date) |>
+  dplyr::summarise(
+    hours_valid   = sum(!is.na(temp_f) & !is.na(dewpt_f)),
+    tmax_hourly_f = max(temp_f, na.rm = TRUE),
+    hi_max_f      = max(hi_f, na.rm = TRUE),
+    hi_mean_f     = mean(hi_f, na.rm = TRUE),
+    dewpt_mean_f  = mean(dewpt_f, na.rm = TRUE),
+    rh_mean       = mean(rh, na.rm = TRUE), .groups = "drop") |>
+  dplyr::mutate(dplyr::across(c(tmax_hourly_f, hi_max_f, hi_mean_f, dewpt_mean_f, rh_mean),
+                              ~ ifelse(hours_valid < min_hours | !is.finite(.x), NA, .x)))
+
+daily_hum |>
+  dplyr::mutate(year = format(date, "%Y")) |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(days = dplyr::n(), days_valid = sum(!is.na(hi_max_f)),
+                   days_hi_95 = sum(hi_max_f >= 95, na.rm = TRUE),
+                   days_hi_100 = sum(hi_max_f >= 100, na.rm = TRUE),
+                   max_hi = round(max(hi_max_f, na.rm = TRUE), 1), .groups = "drop") |>
+  knitr::kable(caption = "Valid days and days with heat index ≥ 95 °F / ≥ 100 °F")
+```
+
+## 5. Check against the daily file from `05`
+
+The two should agree closely; small differences are expected because the
+daily file's day is not exactly midnight to midnight local time and the
+hourly reports miss brief peaks between hours.
+
+```{r compare}
+ghcn <- readr::read_csv(f_daily, col_types = readr::cols(date = "D", .default = "d"))
+cmp <- dplyr::inner_join(daily_hum, dplyr::select(ghcn, date, tmax_f), by = "date") |>
+  dplyr::filter(!is.na(tmax_hourly_f), !is.na(tmax_f))
+data.frame(days = nrow(cmp),
+           correlation = round(cor(cmp$tmax_hourly_f, cmp$tmax_f), 3),
+           mean_difference_f = round(mean(cmp$tmax_hourly_f - cmp$tmax_f), 2),
+           days_off_by_5F_or_more = sum(abs(cmp$tmax_hourly_f - cmp$tmax_f) >= 5)) |>
+  knitr::kable()
+
+ggplot(cmp, aes(tmax_f, tmax_hourly_f)) +
+  geom_abline(colour = "grey50") + geom_point(alpha = 0.2, size = 0.6) +
+  labs(x = "Daily max, daily file (°F)", y = "Max of hourly readings (°F)") + theme_minimal()
+
+summer <- dplyr::filter(cmp, as.integer(format(date, "%m")) %in% 5:9)
+ggplot(summer, aes(tmax_f, hi_max_f)) +
+  geom_abline(colour = "grey50") + geom_point(alpha = 0.3, size = 0.7, colour = "#cb181d") +
+  labs(x = "Daily max temperature (°F)", y = "Daily max heat index (°F)",
+       title = "Summer: how much humidity adds") + theme_minimal()
+cat("Summer correlation of daily max temp and max heat index:",
+    round(cor(summer$tmax_f, summer$hi_max_f, use = "complete.obs"), 2), "\n")
+```
+
+## 6. Save
+
+```{r save}
+readr::write_csv(daily_hum, out_file)
+out_file
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

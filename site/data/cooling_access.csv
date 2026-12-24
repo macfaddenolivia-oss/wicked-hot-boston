@@ -1,0 +1,161 @@
+group,residents,share,median_distance_m,space,within_m,by
+1,154098,0.21658295370478525,1390,2026 cooling center,800,heat_zone
+2,151676,0.2819364962156175,1107,2026 cooling center,800,heat_zone
+3,124017,0.40387204979962427,915,2026 cooling center,800,heat_zone
+4,130649,0.4617639629847914,848,2026 cooling center,800,heat_zone
+5,114396,0.3564547711458443,1025,2026 cooling center,800,heat_zone
+1,154098,0,NA,2026 cooling center open at 6 pm or later,800,heat_zone
+2,151676,0,NA,2026 cooling center open at 6 pm or later,800,heat_zone
+3,124017,0,NA,2026 cooling center open at 6 pm or later,800,heat_zone
+4,130649,0,NA,2026 cooling center open at 6 pm or later,800,heat_zone
+5,114396,0,NA,2026 cooling center open at 6 pm or later,800,heat_zone
+1,154098,0.3739698114187075,1001,any BCYF community center,800,heat_zone
+2,151676,0.4665668925868298,835,any BCYF community center,800,heat_zone
+3,124017,0.4274091455203722,875,any BCYF community center,800,heat_zone
+4,130649,0.6576475901078462,615,any BCYF community center,800,heat_zone
+5,114396,0.5460855274659954,719,any BCYF community center,800,heat_zone
+1,154098,0.17037210087087437,1725,BCYF pool,800,heat_zone
+2,151676,0.35733405416809516,947,BCYF pool,800,heat_zone
+3,124017,0.37091689042631254,958,BCYF pool,800,heat_zone
+4,130649,0.4807920458633438,820,BCYF pool,800,heat_zone
+5,114396,0.5412252176649534,719,BCYF pool,800,heat_zone
+1,154098,0.34672091785746734,1033,public library,800,heat_zone
+2,151676,0.62733062580764265,687,public library,800,heat_zone
+3,124017,0.5492956610787231,756,public library,800,heat_zone
+4,130649,0.4954190234904209,805,public library,800,heat_zone
+5,114396,0.5292580160145459,765,public library,800,heat_zone
+1,154098,0.5327129489026464,753,BCYF center or library,800,heat_zone
+2,151676,0.789445924206862,562,BCYF center or library,800,heat_zone
+3,124017,0.7392454260303023,602,BCYF center or library,800,heat_zone
+4,130649,0.774250089935629,519,BCYF center or library,800,heat_zone
+5,114396,0.7436448826882058,476,BCYF center or library,800,heat_zone
+1,154098,0.0550623629119132,4667,library open after 6 pm,800,heat_zone
+2,151676,0.09437221445713231,1862,library open after 6 pm,800,heat_zone
+3,124017,0.0954385285888225,1880,library open after 6 pm,800,heat_zone
+4,130649,0.1119564635014428,1801,library open after 6 pm,800,heat_zone
+5,114396,0.2551138151683625,1138,library open after 6 pm,800,heat_zone
+1,154098,0.0550623629119132,4667,cooling center or library open after 6 pm,800,heat_zone
+2,151676,0.09437221445713231,1862,cooling center or library open after 6 pm,800,heat_zone
+3,124017,0.0954385285888225,1880,cooling center or library open after 6 pm,800,heat_zone
+4,130649,0.1119564635014428,1801,cooling center or library open after 6 pm,800,heat_zone
+5,114396,0.2551138151683625,1138,cooling center or library open after 6 pm,800,heat_zone
+1,154098,0.39293826006826826,1390,2026 cooling center,1200,heat_zone
+2,151676,0.5542603971623724,1107,2026 cooling center,1200,heat_zone
+3,124017,0.7325366683599829,915,2026 cooling center,1200,heat_zone
+4,130649,0.725172025809612,848,2026 cooling center,1200,heat_zone
+5,114396,0.6317353753627749,1025,2026 cooling center,1200,heat_zone
+1,154098,0,NA,2026 cooling center open at 6 pm or later,1200,heat_zone
+2,151676,0,NA,2026 cooling center open at 6 pm or later,1200,heat_zone
+3,124017,0,NA,2026 cooling center open at 6 pm or later,1200,heat_zone
+4,130649,0,NA,2026 cooling center open at 6 pm or later,1200,heat_zone
+5,114396,0,NA,2026 cooling center open at 6 pm or later,1200,heat_zone
+1,154098,0.6219224130099028,1001,any BCYF community center,1200,heat_zone
+2,151676,0.8125148342519581,835,any BCYF community center,1200,heat_zone
+3,124017,0.7352540377528887,875,any BCYF community center,1200,heat_zone
+4,130649,0.8343270901422897,615,any BCYF community center,1200,heat_zone
+5,114396,0.7947568096786601,719,any BCYF community center,1200,heat_zone
+1,154098,0.3101273215745824,1725,BCYF pool,1200,heat_zone
+2,151676,0.7159867085102455,947,BCYF pool,1200,heat_zone
+3,124017,0.6350661602844772,958,BCYF pool,1200,heat_zone
+4,130649,0.6659522843649779,820,BCYF pool,1200,heat_zone
+5,114396,0.7324993880904926,719,BCYF pool,1200,heat_zone
+1,154098,0.6130189879167802,1033,public library,1200,heat_zone
+2,151676,0.8664060233655951,687,public library,1200,heat_zone
+3,124017,0.9310255852020288,756,public library,1200,heat_zone
+4,130649,0.774747606181448,805,public library,1200,heat_zone
+5,114396,0.8406325395992867,765,public library,1200,heat_zone
+1,154098,0.7961686718841257,753,BCYF center or library,1200,heat_zone
+2,151676,0.9567103562857672,562,BCYF center or library,1200,heat_zone
+3,124017,0.9734955691558416,602,BCYF center or library,1200,heat_zone
+4,130649,0.9040712137100168,519,BCYF center or library,1200,heat_zone
+5,114396,0.9139830063988252,476,BCYF center or library,1200,heat_zone
+1,154098,0.06772313722436371,4667,library open after 6 pm,1200,heat_zone
+2,151676,0.23933911759276352,1862,library open after 6 pm,1200,heat_zone
+3,124017,0.18793391228621883,1880,library open after 6 pm,1200,heat_zone
+4,130649,0.23106185275049945,1801,library open after 6 pm,1200,heat_zone
+5,114396,0.5582974929193328,1138,library open after 6 pm,1200,heat_zone
+1,154098,0.06772313722436371,4667,cooling center or library open after 6 pm,1200,heat_zone
+2,151676,0.23933911759276352,1862,cooling center or library open after 6 pm,1200,heat_zone
+3,124017,0.18793391228621883,1880,cooling center or library open after 6 pm,1200,heat_zone
+4,130649,0.23106185275049945,1801,cooling center or library open after 6 pm,1200,heat_zone
+5,114396,0.5582974929193328,1138,cooling center or library open after 6 pm,1200,heat_zone
+1,130341,0.3290829439700478,998,2026 cooling center,800,pov_q
+2,128004,0.2599684384862973,1260,2026 cooling center,800,pov_q
+3,131885,0.3228570345376654,1005,2026 cooling center,800,pov_q
+4,151635,0.424064365087216,962,2026 cooling center,800,pov_q
+5,132971,0.3329899000533951,1035,2026 cooling center,800,pov_q
+1,130341,0,NA,2026 cooling center open at 6 pm or later,800,pov_q
+2,128004,0,NA,2026 cooling center open at 6 pm or later,800,pov_q
+3,131885,0,NA,2026 cooling center open at 6 pm or later,800,pov_q
+4,151635,0,NA,2026 cooling center open at 6 pm or later,800,pov_q
+5,132971,0,NA,2026 cooling center open at 6 pm or later,800,pov_q
+1,130341,0.4526204340921122,872,any BCYF community center,800,pov_q
+2,128004,0.4303224899221899,871,any BCYF community center,800,pov_q
+3,131885,0.44318914205557874,870,any BCYF community center,800,pov_q
+4,151635,0.6015299897780856,664,any BCYF community center,800,pov_q
+5,132971,0.49673237021606215,806,any BCYF community center,800,pov_q
+1,130341,0.3286839904558044,1101,BCYF pool,800,pov_q
+2,128004,0.33889565951064027,1105,BCYF pool,800,pov_q
+3,131885,0.3610797285513895,944,BCYF pool,800,pov_q
+4,151635,0.4226728657631813,984,BCYF pool,800,pov_q
+5,132971,0.4004482180325033,900,BCYF pool,800,pov_q
+1,130341,0.5257133212112842,775,public library,800,pov_q
+2,128004,0.6272069622824287,623,public library,800,pov_q
+3,131885,0.5232285703453766,783,public library,800,pov_q
+4,151635,0.451241467998813,871,public library,800,pov_q
+5,132971,0.4191590647584812,862,public library,800,pov_q
+1,130341,0.6440337269163195,606,BCYF center or library,800,pov_q
+2,128004,0.7956860723102404,487,BCYF center or library,800,pov_q
+3,131885,0.7099594343556886,626,BCYF center or library,800,pov_q
+4,151635,0.7544300458337455,544,BCYF center or library,800,pov_q
+5,132971,0.6460656834948973,677,BCYF center or library,800,pov_q
+1,130341,0.06964040478437329,3383,library open after 6 pm,800,pov_q
+2,128004,0.2470000937470704,2064,library open after 6 pm,800,pov_q
+3,131885,0.11875497592599614,1911,library open after 6 pm,800,pov_q
+4,151635,0.0769677185346391,1920,library open after 6 pm,800,pov_q
+5,132971,0.07835543088342571,1477,library open after 6 pm,800,pov_q
+1,130341,0.06964040478437329,3383,cooling center or library open after 6 pm,800,pov_q
+2,128004,0.2470000937470704,2064,cooling center or library open after 6 pm,800,pov_q
+3,131885,0.11875497592599614,1911,cooling center or library open after 6 pm,800,pov_q
+4,151635,0.0769677185346391,1920,cooling center or library open after 6 pm,800,pov_q
+5,132971,0.07835543088342571,1477,cooling center or library open after 6 pm,800,pov_q
+1,130341,0.6623932607544825,998,2026 cooling center,1200,pov_q
+2,128004,0.45183744257991937,1260,2026 cooling center,1200,pov_q
+3,131885,0.6418622284566099,1005,2026 cooling center,1200,pov_q
+4,151635,0.6116859564084809,962,2026 cooling center,1200,pov_q
+5,132971,0.6083882951921847,1035,2026 cooling center,1200,pov_q
+1,130341,0,NA,2026 cooling center open at 6 pm or later,1200,pov_q
+2,128004,0,NA,2026 cooling center open at 6 pm or later,1200,pov_q
+3,131885,0,NA,2026 cooling center open at 6 pm or later,1200,pov_q
+4,151635,0,NA,2026 cooling center open at 6 pm or later,1200,pov_q
+5,132971,0,NA,2026 cooling center open at 6 pm or later,1200,pov_q
+1,130341,0.7211698544586891,872,any BCYF community center,1200,pov_q
+2,128004,0.7472032123996125,871,any BCYF community center,1200,pov_q
+3,131885,0.7849869204230959,870,any BCYF community center,1200,pov_q
+4,151635,0.7718468691265209,664,any BCYF community center,1200,pov_q
+5,132971,0.7518255860300366,806,any BCYF community center,1200,pov_q
+1,130341,0.5462824437437184,1101,BCYF pool,1200,pov_q
+2,128004,0.5666932283366145,1105,BCYF pool,1200,pov_q
+3,131885,0.6593926526898434,944,BCYF pool,1200,pov_q
+4,151635,0.5717743265077324,984,BCYF pool,1200,pov_q
+5,132971,0.6658669935549857,900,BCYF pool,1200,pov_q
+1,130341,0.7781971904465977,775,public library,1200,pov_q
+2,128004,0.8272866472922721,623,public library,1200,pov_q
+3,131885,0.8626833984152861,783,public library,1200,pov_q
+4,151635,0.7274046229432519,871,public library,1200,pov_q
+5,132971,0.8071233577246166,862,public library,1200,pov_q
+1,130341,0.840387905570772,606,BCYF center or library,1200,pov_q
+2,128004,0.9251820255617011,487,BCYF center or library,1200,pov_q
+3,131885,0.9627705955946468,626,BCYF center or library,1200,pov_q
+4,151635,0.9140501863026346,544,BCYF center or library,1200,pov_q
+5,132971,0.884847071917937,677,BCYF center or library,1200,pov_q
+1,130341,0.14264122570795068,3383,library open after 6 pm,1200,pov_q
+2,128004,0.366558857535702,2064,library open after 6 pm,1200,pov_q
+3,131885,0.21612010463661524,1911,library open after 6 pm,1200,pov_q
+4,151635,0.1785801431068025,1920,library open after 6 pm,1200,pov_q
+5,132971,0.3234163840235841,1477,library open after 6 pm,1200,pov_q
+1,130341,0.14264122570795068,3383,cooling center or library open after 6 pm,1200,pov_q
+2,128004,0.366558857535702,2064,cooling center or library open after 6 pm,1200,pov_q
+3,131885,0.21612010463661524,1911,cooling center or library open after 6 pm,1200,pov_q
+4,151635,0.1785801431068025,1920,cooling center or library open after 6 pm,1200,pov_q
+5,132971,0.3234163840235841,1477,cooling center or library open after 6 pm,1200,pov_q

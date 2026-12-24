@@ -1,0 +1,73 @@
+comparison,exposure,outcome,ratio,lo,hi,p
+In core vs outside core,"Per +5 °F, all year",Aggravated assault,1.026538,0.998771,1.055076,0.061
+In core vs outside core,"Per +5 °F, all year",Simple assault,1.00527,0.987047,1.02383,0.57
+In core vs outside core,"Per +5 °F, all year",Robbery,1.009711,0.972336,1.048522,0.62
+In core vs outside core,"Per +5 °F, all year",Disorder,1.01486,0.963914,1.068498,0.57
+In core vs outside core,"Per +5 °F, all year",Vandalism,1.005638,0.982926,1.028875,0.63
+In core vs outside core,"Per +5 °F, all year",Threats,0.999883,0.973362,1.027126,0.99
+In core vs outside core,"Hot day ≥ 90 °F, summer",Aggravated assault,1.21333,0.843918,1.744447,0.3
+In core vs outside core,"Hot day ≥ 90 °F, summer",Simple assault,1.132197,0.919868,1.393535,0.24
+In core vs outside core,"Hot day ≥ 90 °F, summer",Robbery,0.746464,0.507226,1.098541,0.14
+In core vs outside core,"Hot day ≥ 90 °F, summer",Disorder,0.962488,0.508512,1.82175,0.91
+In core vs outside core,"Hot day ≥ 90 °F, summer",Vandalism,1.038637,0.819669,1.316101,0.75
+In core vs outside core,"Hot day ≥ 90 °F, summer",Threats,0.96471,0.728086,1.278236,0.8
+In core vs outside core,"Heat wave ≥ 2 days, summer",Aggravated assault,1.278499,0.853188,1.915826,0.23
+In core vs outside core,"Heat wave ≥ 2 days, summer",Simple assault,1.082442,0.865428,1.353875,0.49
+In core vs outside core,"Heat wave ≥ 2 days, summer",Robbery,0.886965,0.594527,1.323248,0.56
+In core vs outside core,"Heat wave ≥ 2 days, summer",Disorder,0.901148,0.455049,1.784572,0.77
+In core vs outside core,"Heat wave ≥ 2 days, summer",Vandalism,1.135012,0.897092,1.436031,0.29
+In core vs outside core,"Heat wave ≥ 2 days, summer",Threats,1.067674,0.80337,1.418931,0.65
+In core vs outside core,"Hot night min ≥ 70 °F, summer",Aggravated assault,1.159679,0.880078,1.528108,0.29
+In core vs outside core,"Hot night min ≥ 70 °F, summer",Simple assault,1.037854,0.862304,1.249144,0.69
+In core vs outside core,"Hot night min ≥ 70 °F, summer",Robbery,0.88884,0.62912,1.25578,0.5
+In core vs outside core,"Hot night min ≥ 70 °F, summer",Disorder,0.748154,0.418025,1.338999,0.33
+In core vs outside core,"Hot night min ≥ 70 °F, summer",Vandalism,1.107423,0.884018,1.387285,0.37
+In core vs outside core,"Hot night min ≥ 70 °F, summer",Threats,0.795889,0.611519,1.035845,0.089
+Heat class 5 vs 1-3,"Per +5 °F, all year",Aggravated assault,1.010928,0.975757,1.047366,0.55
+Heat class 5 vs 1-3,"Per +5 °F, all year",Simple assault,0.993659,0.969667,1.018244,0.61
+Heat class 5 vs 1-3,"Per +5 °F, all year",Robbery,0.998031,0.947949,1.050758,0.94
+Heat class 5 vs 1-3,"Per +5 °F, all year",Disorder,0.998957,0.928814,1.074397,0.98
+Heat class 5 vs 1-3,"Per +5 °F, all year",Vandalism,1.003287,0.977458,1.029799,0.81
+Heat class 5 vs 1-3,"Per +5 °F, all year",Threats,1.010203,0.979858,1.041487,0.51
+Heat class 5 vs 1-3,"Hot day ≥ 90 °F, summer",Aggravated assault,1.045169,0.713579,1.530842,0.82
+Heat class 5 vs 1-3,"Hot day ≥ 90 °F, summer",Simple assault,0.900505,0.679448,1.193483,0.47
+Heat class 5 vs 1-3,"Hot day ≥ 90 °F, summer",Robbery,0.801926,0.455352,1.412285,0.44
+Heat class 5 vs 1-3,"Hot day ≥ 90 °F, summer",Disorder,1.283406,0.534292,3.082829,0.58
+Heat class 5 vs 1-3,"Hot day ≥ 90 °F, summer",Vandalism,0.968895,0.746605,1.257367,0.81
+Heat class 5 vs 1-3,"Hot day ≥ 90 °F, summer",Threats,1.073202,0.770005,1.495787,0.68
+Heat class 5 vs 1-3,"Heat wave ≥ 2 days, summer",Aggravated assault,1.330503,0.873328,2.027002,0.18
+Heat class 5 vs 1-3,"Heat wave ≥ 2 days, summer",Simple assault,0.928289,0.68239,1.262797,0.64
+Heat class 5 vs 1-3,"Heat wave ≥ 2 days, summer",Robbery,1.231375,0.65019,2.332061,0.52
+Heat class 5 vs 1-3,"Heat wave ≥ 2 days, summer",Disorder,1.65656,0.603673,4.545821,0.33
+Heat class 5 vs 1-3,"Heat wave ≥ 2 days, summer",Vandalism,0.924858,0.701366,1.219565,0.58
+Heat class 5 vs 1-3,"Heat wave ≥ 2 days, summer",Threats,1.101574,0.780524,1.554679,0.58
+Heat class 5 vs 1-3,"Hot night min ≥ 70 °F, summer",Aggravated assault,1.328619,0.985246,1.791662,0.063
+Heat class 5 vs 1-3,"Hot night min ≥ 70 °F, summer",Simple assault,0.837319,0.664871,1.054495,0.13
+Heat class 5 vs 1-3,"Hot night min ≥ 70 °F, summer",Robbery,1.015947,0.622883,1.657048,0.95
+Heat class 5 vs 1-3,"Hot night min ≥ 70 °F, summer",Disorder,0.795398,0.399209,1.584781,0.52
+Heat class 5 vs 1-3,"Hot night min ≥ 70 °F, summer",Vandalism,0.942248,0.7408,1.198477,0.63
+Heat class 5 vs 1-3,"Hot night min ≥ 70 °F, summer",Threats,0.942415,0.694121,1.279526,0.7
+Heat zones 4-5 vs 1-2,"Per +5 °F, all year",Aggravated assault,1.019447,0.991321,1.048371,0.18
+Heat zones 4-5 vs 1-2,"Per +5 °F, all year",Simple assault,1.005864,0.986692,1.025407,0.55
+Heat zones 4-5 vs 1-2,"Per +5 °F, all year",Robbery,1.003852,0.966321,1.042841,0.84
+Heat zones 4-5 vs 1-2,"Per +5 °F, all year",Disorder,1.021469,0.961779,1.084865,0.49
+Heat zones 4-5 vs 1-2,"Per +5 °F, all year",Vandalism,0.993128,0.971517,1.01522,0.54
+Heat zones 4-5 vs 1-2,"Per +5 °F, all year",Threats,1.016242,0.990177,1.042994,0.22
+Heat zones 4-5 vs 1-2,"Hot day ≥ 90 °F, summer",Aggravated assault,1.09596,0.763995,1.572169,0.62
+Heat zones 4-5 vs 1-2,"Hot day ≥ 90 °F, summer",Simple assault,1.020382,0.820165,1.269474,0.86
+Heat zones 4-5 vs 1-2,"Hot day ≥ 90 °F, summer",Robbery,0.923086,0.615266,1.384911,0.7
+Heat zones 4-5 vs 1-2,"Hot day ≥ 90 °F, summer",Disorder,0.932147,0.459346,1.891599,0.85
+Heat zones 4-5 vs 1-2,"Hot day ≥ 90 °F, summer",Vandalism,1.092747,0.869119,1.373916,0.45
+Heat zones 4-5 vs 1-2,"Hot day ≥ 90 °F, summer",Threats,1.044982,0.786059,1.389192,0.76
+Heat zones 4-5 vs 1-2,"Heat wave ≥ 2 days, summer",Aggravated assault,1.28306,0.857354,1.920144,0.23
+Heat zones 4-5 vs 1-2,"Heat wave ≥ 2 days, summer",Simple assault,0.996403,0.787414,1.260858,0.98
+Heat zones 4-5 vs 1-2,"Heat wave ≥ 2 days, summer",Robbery,1.14369,0.745742,1.753993,0.54
+Heat zones 4-5 vs 1-2,"Heat wave ≥ 2 days, summer",Disorder,1.070715,0.481106,2.382909,0.87
+Heat zones 4-5 vs 1-2,"Heat wave ≥ 2 days, summer",Vandalism,1.03751,0.818106,1.315756,0.76
+Heat zones 4-5 vs 1-2,"Heat wave ≥ 2 days, summer",Threats,1.116868,0.836396,1.491391,0.45
+Heat zones 4-5 vs 1-2,"Hot night min ≥ 70 °F, summer",Aggravated assault,1.282058,0.972584,1.690006,0.078
+Heat zones 4-5 vs 1-2,"Hot night min ≥ 70 °F, summer",Simple assault,0.896333,0.748104,1.073932,0.24
+Heat zones 4-5 vs 1-2,"Hot night min ≥ 70 °F, summer",Robbery,1.06424,0.748139,1.513899,0.73
+Heat zones 4-5 vs 1-2,"Hot night min ≥ 70 °F, summer",Disorder,0.560642,0.305408,1.029178,0.062
+Heat zones 4-5 vs 1-2,"Hot night min ≥ 70 °F, summer",Vandalism,1.051014,0.850868,1.298238,0.64
+Heat zones 4-5 vs 1-2,"Hot night min ≥ 70 °F, summer",Threats,0.952943,0.735336,1.234945,0.72

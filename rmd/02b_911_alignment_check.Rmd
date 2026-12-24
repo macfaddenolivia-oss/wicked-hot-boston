@@ -1,0 +1,237 @@
+---
+title: "02b – BARI 911 (2010–2022): which monthly file is correctly aligned?"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Why this script exists
+
+For 2010–2022, BARI's **wide** and **long** monthly tract files
+disagree: only \~58,000 of \~175,000 comparable tract-months are
+identical. One of the files probably has rows that don't line up with
+their tract IDs (the wide file has its ID in column 147, right after the
+146 Burglary columns, which suggests it was assembled block by block).
+
+This script works out which file is correct, without changing any data:
+
+1.  **Agreement by ecometric** – if only Burglary agrees, the other
+    blocks are misaligned in one of the files.
+2.  **Fingerprint matching** – for each tract's full monthly series in
+    the wide file, find the tract in the long file with the identical
+    series. If it is a *different* tract ID, rows were shuffled.
+3.  **Yearly files as referee** – a tract's yearly rate should be close
+    to the sum of its 12 monthly rates (both are calls per 1,000
+    residents with the same ACS population). Whichever monthly file adds
+    up to the yearly values is the correctly aligned one.
+
+**Input (read-only), all in `data/raw/911/`:**
+
+- `911 Ecometrics CT Longitudinal, Monthly.csv` (wide)
+- `911 Ecometrics CT Longitudinal, Monthly, long.csv` (long)
+- `911 Ecometrics CT Longitudinal, Yearly.csv` (wide, yearly)
+- `911 Ecometrics CT Longitudinal, Yearly, long.csv` (long, yearly)
+
+Nothing is written to disk.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r packages}
+pkgs <- c("readr", "dplyr", "tidyr")
+missing <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(missing) > 0) stop("Please install: ", paste(missing, collapse = ", "))
+invisible(lapply(pkgs, library, character.only = TRUE))
+```
+
+## 1. Read all four files (as text, then numbers)
+
+```{r read}
+raw_911 <- "data/raw/911"
+files <- c(
+  m_wide = "911 Ecometrics CT Longitudinal, Monthly.csv",
+  m_long = "911 Ecometrics CT Longitudinal, Monthly, long.csv",
+  y_wide = "911 Ecometrics CT Longitudinal, Yearly.csv",
+  y_long = "911 Ecometrics CT Longitudinal, Yearly, long.csv"
+)
+paths <- setNames(file.path(raw_911, files), names(files))
+data.frame(file = files, exists = file.exists(paths))
+stopifnot(all(file.exists(paths)))
+
+rd <- function(p) readr::read_csv(p, col_types = readr::cols(.default = "c"))
+
+# Monthly wide -> long (values copied as-is)
+mw <- rd(paths["m_wide"]) |>
+  tidyr::pivot_longer(-CT_ID_10, names_to = "col", values_to = "value") |>
+  tidyr::extract(col, c("ecometric", "year", "month"),
+                 "^([A-Za-z]+)_(\\d{4})_(\\d{1,2})$") |>
+  dplyr::mutate(year = as.integer(year), month = as.integer(month),
+                value = as.numeric(value))
+
+# Monthly long (drop only rows whose ID was saved in scientific notation)
+ml_all <- rd(paths["m_long"])
+ml <- ml_all |>
+  dplyr::filter(!grepl("e\\+", CT_ID_10)) |>
+  dplyr::mutate(year = as.integer(year), month = as.integer(month),
+                value = as.numeric(value))
+cat("Monthly long rows with damaged IDs (set aside):",
+    sum(grepl("e\\+", ml_all$CT_ID_10)), "\n")
+
+# Yearly files: look at their structure first
+yw_raw <- rd(paths["y_wide"])
+yl_raw <- rd(paths["y_long"])
+cat("\nYearly wide: ", nrow(yw_raw), "rows x", ncol(yw_raw), "cols\n")
+head(names(yw_raw), 15)
+cat("\nYearly long columns:", paste(names(yl_raw), collapse = ", "), "\n")
+head(yl_raw)
+cat("Yearly long IDs in scientific notation:", sum(grepl("e\\+", yl_raw[[1]])), "\n")
+cat("Yearly wide IDs in scientific notation:",
+    sum(grepl("e\\+", yw_raw[[grep("CT_ID", names(yw_raw))[1]]])), "\n")
+cat("Position of the ID column in the yearly wide file:",
+    grep("CT_ID", names(yw_raw)), "of", ncol(yw_raw), "\n")
+```
+
+## 2. Agreement between monthly wide and long, by ecometric
+
+```{r agreement}
+cmp <- dplyr::inner_join(ml, mw, by = c("CT_ID_10", "ecometric", "year", "month"),
+                         suffix = c("_long", "_wide"))
+cmp |>
+  dplyr::group_by(ecometric) |>
+  dplyr::summarise(
+    rows          = dplyr::n(),
+    pct_identical = round(100 * mean(abs(value_long - value_wide) < 1e-9), 1),
+    pct_identical_nonzero = round(100 * mean(abs(value_long - value_wide) < 1e-9 &
+                                               value_long != 0), 1),
+    correlation   = round(cor(value_long, value_wide), 3),
+    .groups = "drop"
+  ) |>
+  knitr::kable()
+```
+
+If Burglary is \~100% identical and the others are low with near-zero
+correlation, the non-Burglary blocks are misaligned in one of the two
+files.
+
+## 3. Fingerprint matching: were rows shuffled?
+
+For each ecometric, take each tract's full series from the wide file and
+look for a tract in the long file with exactly the same series.
+
+```{r fingerprints}
+fingerprint <- function(d) {
+  d |>
+    dplyr::arrange(year, month) |>
+    dplyr::group_by(CT_ID_10, ecometric) |>
+    dplyr::summarise(fp = paste(sprintf("%.10f", value), collapse = "|"),
+                     n_months = dplyr::n(), .groups = "drop")
+}
+fp_w <- fingerprint(mw)
+fp_l <- fingerprint(ml) |> dplyr::filter(n_months == max(n_months))  # complete series only
+
+fp_match <- fp_w |>
+  dplyr::left_join(fp_l |> dplyr::select(ecometric, fp, id_long = CT_ID_10),
+                   by = c("ecometric", "fp"), relationship = "many-to-many") |>
+  dplyr::group_by(ecometric, CT_ID_10) |>
+  dplyr::summarise(
+    found_in_long = any(!is.na(id_long)),
+    same_id       = any(id_long == CT_ID_10, na.rm = TRUE),
+    other_id      = paste(setdiff(na.omit(id_long), CT_ID_10), collapse = ";"),
+    .groups = "drop"
+  )
+
+fp_match |>
+  dplyr::group_by(ecometric) |>
+  dplyr::summarise(
+    tracts                 = dplyr::n(),
+    series_found_same_id   = sum(same_id),
+    series_found_other_id  = sum(found_in_long & !same_id),
+    series_not_found       = sum(!found_in_long),
+    .groups = "drop"
+  ) |>
+  knitr::kable()
+```
+
+Examples of series that appear under a different tract ID in the long
+file:
+
+```{r shuffled-examples}
+fp_match |>
+  dplyr::filter(found_in_long, !same_id) |>
+  dplyr::select(ecometric, wide_id = CT_ID_10, long_id = other_id) |>
+  head(20) |>
+  knitr::kable()
+```
+
+## 4. Referee: compare both monthly files with the yearly file
+
+Sum each tract's 12 monthly rates per year and compare with the yearly
+rate. Only full years (2011–2022) are used.
+
+```{r yearly-referee}
+# Yearly long, if its IDs are intact; otherwise reshape the yearly wide
+id_y <- grep("CT_ID", names(yl_raw), value = TRUE)[1]
+if (sum(grepl("e\\+", yl_raw[[id_y]])) == 0 &&
+    all(c("ecometric", "year", "value") %in% names(yl_raw))) {
+  yr <- yl_raw |>
+    dplyr::transmute(CT_ID_10 = .data[[id_y]], ecometric,
+                     year = as.integer(year), yearly = as.numeric(value))
+  cat("Using the yearly LONG file as referee\n")
+} else {
+  id_w <- grep("CT_ID", names(yw_raw), value = TRUE)[1]
+  yr <- yw_raw |>
+    tidyr::pivot_longer(-dplyr::all_of(id_w), names_to = "col", values_to = "yearly") |>
+    tidyr::extract(col, c("ecometric", "year"), "^([A-Za-z]+)_(\\d{4})$") |>
+    dplyr::transmute(CT_ID_10 = .data[[id_w]], ecometric,
+                     year = as.integer(year), yearly = as.numeric(yearly))
+  cat("Using the yearly WIDE file as referee\n")
+}
+
+annual <- function(d, label) {
+  d |>
+    dplyr::filter(year >= 2011, year <= 2022) |>
+    dplyr::group_by(CT_ID_10, ecometric, year) |>
+    dplyr::summarise(sum_monthly = sum(value), n = dplyr::n(), .groups = "drop") |>
+    dplyr::filter(n == 12) |>
+    dplyr::mutate(source = label)
+}
+
+ref <- dplyr::bind_rows(annual(mw, "monthly WIDE"), annual(ml, "monthly LONG")) |>
+  dplyr::inner_join(yr, by = c("CT_ID_10", "ecometric", "year"))
+
+ref |>
+  dplyr::group_by(source, ecometric) |>
+  dplyr::summarise(
+    n                   = dplyr::n(),
+    correlation         = round(cor(sum_monthly, yearly, use = "complete.obs"), 3),
+    pct_within_5pct     = round(100 * mean(abs(sum_monthly - yearly) <=
+                                             0.05 * pmax(yearly, 1e-9) |
+                                           (sum_monthly == 0 & yearly == 0),
+                                           na.rm = TRUE), 1),
+    .groups = "drop"
+  ) |>
+  tidyr::pivot_wider(names_from = source,
+                     values_from = c(n, correlation, pct_within_5pct)) |>
+  knitr::kable()
+```
+
+**How to read this:** the correctly aligned monthly file should have
+correlations near 1 with the yearly values for **every** ecometric. A
+misaligned file will look fine for Burglary and poor for the others.
+
+(If even the correct file isn't exactly equal, that's expected: yearly
+and monthly rates may use slightly different population figures.)
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

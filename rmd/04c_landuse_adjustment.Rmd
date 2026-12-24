@@ -1,0 +1,280 @@
+---
+title: "04c – Robustness: are heat-island results explained by land use?"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Purpose
+
+Boston's hottest places are also its most built-up: downtown, with many
+jobs, visitors and nightlife and dense housing. So "heat island" is
+partly a proxy for **land use**. This script checks whether the
+heat-island results change once land use is accounted for, using two
+tract measures:
+
+- **Job density** (jobs per km², Census LEHD LODES workplace file, total
+  jobs `C000`)
+- **Residential density** (residents per km², 2020 census blocks
+  `POP20`)
+
+Both are logged and standardised (per 1 standard deviation across
+tracts).
+
+**Part 1 – Summer excess (BARI 911, monthly; extends `04`).** Is the
+summer rise larger in hotter tracts once summer × job density and summer
+× residential density are added?
+
+**Part 2 – Daily heat effects (police incidents; extends `06e`).** One
+tract × day model: does the effect of a warmer day differ by tract heat
+(UHII), before and after allowing it to differ by job and residential
+density too?
+
+Inputs are read only. Outputs to `data/clean/landuse/`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+lodes_dir <- "data/raw/lodes"
+f_tr10    <- "data/raw/tracts/census_tracts_boston_2010.json"
+f_tr20    <- "data/raw/tracts/census_tracts_boston_2020.json"
+f_z10     <- "data/clean/zones/tract_zones_2010.csv"
+f_z20     <- "data/clean/zones/tract_zones_vulnerability_2020.csv"
+e911_dir  <- "data/clean/911"
+f_inc     <- "data/clean/crime/incidents_std.csv.gz"
+f_wx      <- "data/clean/weather/logan_daily.csv"
+out_dir   <- "data/clean/landuse"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+summer_months <- 6:8           # as in 04
+bari_outcomes <- c("Violence", "SocDis", "Vandalism")
+study_start <- as.Date("2015-06-15"); study_end <- as.Date("2025-12-31")
+excluded_days <- c(as.Date("2024-02-05"), seq(as.Date("2024-03-08"), as.Date("2024-03-13"), by = "day"))
+
+f_lodes <- list.files(lodes_dir, pattern = "^ma_wac_S000_JT00_\\d{4}\\.csv(\\.gz)?$", full.names = TRUE)
+stopifnot(length(f_lodes) >= 1)
+f_lodes <- sort(f_lodes, decreasing = TRUE)[1]     # most recent year if several
+cat("LODES file:", f_lodes, "\n")
+```
+
+## 1. Tract land use
+
+```{r landuse}
+lodes <- readr::read_csv(f_lodes, col_types = readr::cols(w_geocode = "c", .default = "d")) |>
+  dplyr::transmute(block = w_geocode, jobs = C000)
+
+blk <- tigris::blocks(state = "MA", county = "Suffolk", year = 2020, progress_bar = FALSE) |>
+  dplyr::transmute(block = GEOID20, pop = as.numeric(POP20), land_km2 = as.numeric(ALAND20) / 1e6) |>
+  dplyr::left_join(lodes, by = "block") |>
+  dplyr::mutate(jobs = ifelse(is.na(jobs), 0, jobs))
+cat("Jobs in Suffolk County blocks:", sum(blk$jobs), "\n")
+
+# Assign blocks to 2010 and 2020 tracts by a point inside each block
+pts <- sf::st_point_on_surface(blk)
+tract_landuse <- function(f_tr) {
+  tr <- sf::st_read(f_tr, quiet = TRUE)
+  id <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+  tr <- dplyr::transmute(tr, GEOID = as.character(.data[[id]])) |> sf::st_transform(sf::st_crs(pts))
+  sf::st_join(pts, tr, join = sf::st_within) |>
+    sf::st_drop_geometry() |>
+    dplyr::filter(!is.na(GEOID)) |>
+    dplyr::group_by(GEOID) |>
+    dplyr::summarise(jobs = sum(jobs), pop = sum(pop), land_km2 = sum(land_km2), .groups = "drop") |>
+    dplyr::mutate(job_density = jobs / land_km2, pop_density = pop / land_km2)
+}
+lu10 <- tract_landuse(f_tr10)
+lu20 <- tract_landuse(f_tr20)
+
+z10 <- readr::read_csv(f_z10, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, uhii_mean, heat_zone)
+z20 <- readr::read_csv(f_z20, col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, uhii_mean, heat_zone)
+
+std <- function(x) (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+prep_lu <- function(z, lu) dplyr::inner_join(z, lu, by = "GEOID") |>
+  dplyr::mutate(z_uhii = std(uhii_mean),
+                z_jobs = std(log1p(job_density)),
+                z_pop  = std(log1p(pop_density)))
+t10 <- prep_lu(z10, lu10)
+t20 <- prep_lu(z20, lu20)
+
+t20 |>
+  dplyr::group_by(heat_zone) |>
+  dplyr::summarise(tracts = dplyr::n(), median_jobs_per_km2 = round(median(job_density)),
+                   median_residents_per_km2 = round(median(pop_density)), .groups = "drop") |>
+  knitr::kable(caption = "Land use by heat zone (2020 tracts)")
+
+data.frame(
+  pair = c("UHII vs job density (log)", "UHII vs residential density (log)", "Job vs residential density"),
+  spearman_2020 = round(c(cor(t20$uhii_mean, t20$z_jobs, method = "spearman"),
+                          cor(t20$uhii_mean, t20$z_pop, method = "spearman"),
+                          cor(t20$z_jobs, t20$z_pop, method = "spearman")), 2)) |>
+  knitr::kable(caption = "How closely heat and land use go together across tracts")
+
+readr::write_csv(t10, file.path(out_dir, "tract_landuse_2010.csv"))
+readr::write_csv(t20, file.path(out_dir, "tract_landuse_2020.csv"))
+```
+
+If UHII is very highly correlated with job or residential density (above
+about 0.8), the adjusted models cannot separate them well; the standard
+errors will show this.
+
+## 2. Part 1 – Summer excess, adjusted for land use
+
+Same model as `04` (Poisson, tract and month fixed effects, standard
+errors clustered by tract). Heat = UHII per 1 standard deviation across
+tracts, so it is on the same scale as the land-use terms. Ratio \> 1 =
+larger summer rise.
+
+```{r part1}
+ct_911 <- readr::cols(GEOID = "c", vintage = "c", ecometric = "c",
+                      year = "i", month = "i", date = readr::col_date(), value = "d")
+e10 <- readr::read_csv(file.path(e911_dir, "911_ct_monthly_2010_2022_std.csv"), col_types = ct_911)
+e20 <- readr::read_csv(file.path(e911_dir, "911_ct_monthly_2023_2025_std.csv"), col_types = ct_911)
+d <- dplyr::bind_rows(
+  e10 |> dplyr::filter(ecometric %in% bari_outcomes, year >= 2015, year <= 2022) |>
+    dplyr::inner_join(t10, by = "GEOID") |> dplyr::mutate(period = "2015-2022 (2010 tracts)"),
+  e20 |> dplyr::filter(ecometric %in% bari_outcomes, year >= 2023, year <= 2025) |>
+    dplyr::inner_join(t20, by = "GEOID") |> dplyr::mutate(period = "2023-2025 (2020 tracts)")) |>
+  dplyr::mutate(summer01 = as.integer(month %in% summer_months))
+
+ex <- function(fit, term) {
+  b <- coef(fit)[[term]]; se <- sqrt(vcov(fit)[term, term])
+  sprintf("%.3f (%.3f to %.3f), p = %.2g", exp(b), exp(b - 1.96 * se), exp(b + 1.96 * se),
+          2 * pnorm(-abs(b / se)))
+}
+p1 <- dplyr::bind_rows(lapply(unique(d$period), function(p) dplyr::bind_rows(lapply(bari_outcomes, function(o) {
+  dd <- dplyr::filter(d, period == p, ecometric == o)
+  m0 <- fixest::fepois(value ~ summer01:z_uhii | GEOID + date, dd, cluster = ~ GEOID, notes = FALSE)
+  m1 <- fixest::fepois(value ~ summer01:z_uhii + summer01:z_jobs + summer01:z_pop | GEOID + date,
+                       dd, cluster = ~ GEOID, notes = FALSE)
+  data.frame(period = p, outcome = o,
+             heat_unadjusted = ex(m0, "summer01:z_uhii"),
+             heat_adjusted   = ex(m1, "summer01:z_uhii"),
+             jobs_adjusted   = ex(m1, "summer01:z_jobs"),
+             residents_adjusted = ex(m1, "summer01:z_pop"))
+}))))
+knitr::kable(p1, caption = "Summer-to-rest ratio per 1 SD (95% CI)")
+readr::write_csv(p1, file.path(out_dir, "part1_summer_excess_adjusted.csv"))
+```
+
+## 3. Part 2 – Daily heat effects by tract, adjusted for land use
+
+Tract × day counts of police incidents (2020 analysis tracts), June 2015
+– 2025. Case-crossover strata: tract × year × month × weekday. Exposure
+= mean daily max over the day and the 3 days before (per +5 °F), which
+gives the cumulative lag 0–3 effect of a sustained +5 °F. Effect
+modifiers: UHII, job density and residential density (per 1 SD).
+Standard errors clustered by date. Ratio \> 1 = stronger heat effect per
+1 SD higher.
+
+These are large models (\~170 tracts × \~3,800 days); expect several
+minutes.
+
+```{r part2-data}
+inc <- readr::read_csv(f_inc, col_select = c(INCIDENT_NUMBER, date, code, shooting, GEOID),
+                       col_types = readr::cols(.default = "c")) |>
+  dplyr::mutate(date = as.Date(date), code = as.integer(code), shooting = shooting == "TRUE") |>
+  dplyr::filter(date >= study_start, date <= study_end, GEOID %in% t20$GEOID)
+codes <- list(agg_assault = 400:432, simple_assault = 800:802, robbery = 300:381,
+              disorder = 2400:2405, vandalism = 1400:1402, threats = 2647)
+outcomes <- c(names(codes), "shootings")
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+fl <- sapply(codes, function(cc) as.integer(inc$code %in% cc))
+fl <- cbind(fl, shootings = as.integer(inc$shooting %in% TRUE))
+fs <- rowsum(fl, inc$INCIDENT_NUMBER) > 0
+first <- inc[!duplicated(inc$INCIDENT_NUMBER), c("INCIDENT_NUMBER", "date", "GEOID")]
+one <- data.frame(INCIDENT_NUMBER = rownames(fs), fs * 1L, check.names = FALSE) |>
+  dplyr::left_join(first, by = "INCIDENT_NUMBER")
+counts <- one |> dplyr::group_by(GEOID, date) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outcomes), sum), .groups = "drop")
+
+grid <- tidyr::expand_grid(GEOID = t20$GEOID, date = seq(study_start, study_end, by = "day"))
+td <- dplyr::left_join(grid, counts, by = c("GEOID", "date"))
+td[outcomes] <- lapply(td[outcomes], function(x) ifelse(is.na(x), 0L, x))
+td <- dplyr::filter(td, !date %in% excluded_days)
+
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d")) |>
+  dplyr::filter(date >= as.Date("2015-01-01"), date <= study_end) |> dplyr::arrange(date) |>
+  dplyr::mutate(tmax5_ma03 = (tmax_f + dplyr::lag(tmax_f, 1) + dplyr::lag(tmax_f, 2) + dplyr::lag(tmax_f, 3)) / 4 / 5,
+                tmin5_ma03 = (tmin_f + dplyr::lag(tmin_f, 1) + dplyr::lag(tmin_f, 2) + dplyr::lag(tmin_f, 3)) / 4 / 5)
+
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2025, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+
+td <- td |>
+  dplyr::left_join(dplyr::select(wx, date, tmax5_ma03, tmin5_ma03, prcp_in), by = "date") |>
+  dplyr::left_join(dplyr::select(t20, GEOID, z_uhii, z_jobs, z_pop), by = "GEOID") |>
+  dplyr::mutate(month = as.integer(format(date, "%m")),
+                stratum = paste(GEOID, format(date, "%Y"), month, format(date, "%u"), sep = "-"),
+                holiday = as.integer(date %in% holidays))
+cat("Tract-days:", nrow(td), "| tracts:", dplyr::n_distinct(td$GEOID), "\n")
+```
+
+```{r part2-models}
+specs <- list("Daily max, all year" = list(x = "tmax5_ma03", months = 1:12),
+              "Daily max, May–Sep"  = list(x = "tmax5_ma03", months = 5:9),
+              "Daily min, May–Sep"  = list(x = "tmin5_ma03", months = 5:9))
+rr_txt <- function(fit, term) {
+  b <- coef(fit)[[term]]; se <- sqrt(vcov(fit)[term, term])
+  sprintf("%.3f (%.3f to %.3f)", exp(b), exp(b - 1.96 * se), exp(b + 1.96 * se))
+}
+p_val <- function(fit, term) signif(2 * pnorm(-abs(coef(fit)[[term]] / sqrt(vcov(fit)[term, term]))), 2)
+
+p2 <- dplyr::bind_rows(lapply(names(specs), function(s) dplyr::bind_rows(lapply(outcomes, function(o) {
+  dd <- dplyr::filter(td, month %in% specs[[s]]$months)
+  dd$y <- dd[[o]]; dd$x <- dd[[specs[[s]]$x]]
+  m0 <- tryCatch(fixest::fepois(y ~ x + x:z_uhii + prcp_in + holiday | stratum, dd,
+                                cluster = ~ date, notes = FALSE), error = function(e) NULL)
+  m1 <- tryCatch(fixest::fepois(y ~ x + x:z_uhii + x:z_jobs + x:z_pop + prcp_in + holiday | stratum, dd,
+                                cluster = ~ date, notes = FALSE), error = function(e) NULL)
+  if (is.null(m0) || is.null(m1)) return(NULL)
+  data.frame(exposure = s, outcome = outcome_labels[o],
+             effect_per_5F_avg_tract = rr_txt(m0, "x"),
+             uhii_unadjusted = rr_txt(m0, "x:z_uhii"), p_unadj = p_val(m0, "x:z_uhii"),
+             uhii_adjusted   = rr_txt(m1, "x:z_uhii"), p_adj = p_val(m1, "x:z_uhii"),
+             jobs = rr_txt(m1, "x:z_jobs"), p_jobs = p_val(m1, "x:z_jobs"),
+             residents = rr_txt(m1, "x:z_pop"), p_res = p_val(m1, "x:z_pop"))
+}))))
+knitr::kable(p2, caption = "Heat effect (per +5 °F, lags 0–3) and how it changes per 1 SD of tract heat and land use")
+readr::write_csv(p2, file.path(out_dir, "part2_daily_effect_modification.csv"))
+```
+
+**Reading the table:** `effect_per_5F_avg_tract` is the heat effect in a
+tract of average heat and land use. The `uhii_*` columns say how much
+that effect is multiplied per 1 SD hotter tract, without and with
+land-use terms. If the UHII ratio stays near 1 after adjustment, heat
+islands do not amplify the effect once land use is accounted for; if job
+or residential density ratios differ from 1, land use (not heat) is what
+changes the response.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

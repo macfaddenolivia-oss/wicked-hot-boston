@@ -1,0 +1,379 @@
+---
+title: "05 – Hotter-than-normal months and 911 crime/disorder calls"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+## Question and design
+
+**Question 1:** Are 911 violence, disorder and vandalism call rates
+higher in months that are **hotter than normal** for that time of year,
+including the following 1–2 months (lags)?
+
+**Question 2:** Is that temperature effect **stronger in heat-island
+tracts**?
+
+Unlike `04`, heat here varies **over time**: each month's temperature at
+Boston Logan compared with its 1991–2020 normal for that calendar month.
+
+- **Weather:** NOAA GHCN-Daily, Boston Logan (`USW00014739`), full
+  history file. Values failing NOAA quality checks (QFLAG set) are set
+  to missing, not altered.
+- **Exposure:** monthly mean daily maximum temperature, as an anomaly
+  (°F above the 1991–2020 normal for that month). Alternatives: mean
+  daily minimum (warm nights), number of days ≥ 90 °F.
+- **Covariate:** monthly precipitation anomaly.
+- **Outcomes:** Violence, SocDis, Vandalism (BARI tract rates per
+  1,000); 2015–2022 (2010 tracts) and 2023–2025 (2020 tracts), pooled
+  and separately.
+- **Model 1 (citywide association):** Poisson with tract, year and
+  calendar-month fixed effects. Calendar-month effects remove normal
+  seasonality, so the temperature coefficient comes only from months
+  that were unusually warm or cool *for that time of year*. Lags 0, 1, 2
+  entered together; the cumulative effect is their sum. Temperature is
+  the same for all tracts in a month, so standard errors are clustered
+  by **month**.
+- **Model 2 (heat islands):** temperature anomaly × heat zone, with
+  tract and month-of-study fixed effects (citywide month effects absorb
+  the citywide temperature effect; only the *difference* between zones
+  is estimated). Standard errors clustered by tract and month.
+
+**Sensitivity:** excluding 2020; warm season only (May–September);
+warm-night and hot-day exposures; each period separately.
+
+**Limitation:** monthly data dilute day-level effects (the literature
+finds same-day and next-day effects); `06` (daily police incidents)
+tests that.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings, packages, paths
+
+```{r settings}
+outcomes     <- c("Violence", "SocDis", "Vandalism")
+include_guns <- FALSE
+if (include_guns) outcomes <- c(outcomes, "Guns")
+normal_years <- 1991:2020
+warm_months  <- 5:9
+min_days     <- 25   # minimum valid days for a monthly value
+```
+
+```{r packages}
+pkgs <- c("readr", "dplyr", "tidyr", "ggplot2", "fixest")
+missing <- pkgs[!pkgs %in% rownames(installed.packages())]
+if (length(missing) > 0) {
+  stop("Please install first: install.packages(c(",
+       paste0('"', missing, '"', collapse = ", "), "))")
+}
+invisible(lapply(pkgs, library, character.only = TRUE))
+
+f_wx     <- "data/raw/weather/USW00014739.csv.gz"
+e911_dir <- "data/clean/911"
+zone_dir <- "data/clean/zones"
+out_wx   <- "data/clean/weather"
+out_dir  <- "data/clean/monthly_temperature"
+for (o in c(out_wx, out_dir)) {
+  stopifnot(!grepl("data/raw", o, fixed = TRUE))
+  dir.create(o, recursive = TRUE, showWarnings = FALSE)
+}
+stopifnot(file.exists(f_wx))
+```
+
+## 1. Weather: read, quality flags, units
+
+GHCN-Daily station files have no header. Columns: station, date
+(YYYYMMDD), element, value, measurement flag, quality flag, source flag,
+observation time. Temperatures are tenths of °C; precipitation tenths of
+mm.
+
+```{r weather-read}
+wx_raw <- readr::read_csv(
+  f_wx, col_names = c("station", "date", "element", "value",
+                      "mflag", "qflag", "sflag", "obstime"),
+  col_types = readr::cols(.default = "c"))
+
+wx_raw |>
+  dplyr::filter(element %in% c("TMAX", "TMIN", "PRCP")) |>
+  dplyr::group_by(element) |>
+  dplyr::summarise(rows = dplyr::n(),
+                   first = min(date), last = max(date),
+                   failed_quality_check = sum(!is.na(qflag) & qflag != ""),
+                   .groups = "drop") |>
+  knitr::kable()
+
+wx_daily <- wx_raw |>
+  dplyr::filter(element %in% c("TMAX", "TMIN", "PRCP")) |>
+  dplyr::mutate(
+    value = as.numeric(value),
+    value = ifelse(!is.na(qflag) & qflag != "", NA, value),   # failed QC -> missing
+    date  = as.Date(date, format = "%Y%m%d")) |>
+  dplyr::select(date, element, value) |>
+  tidyr::pivot_wider(names_from = element, values_from = value) |>
+  dplyr::transmute(
+    date,
+    tmax_f  = TMAX / 10 * 9 / 5 + 32,
+    tmin_f  = TMIN / 10 * 9 / 5 + 32,
+    tmean_f = (tmax_f + tmin_f) / 2,
+    prcp_in = PRCP / 10 / 25.4) |>
+  dplyr::arrange(date)
+
+# Plausibility (Boston): tmax roughly -5 to 105 °F
+summary(wx_daily[, c("tmax_f", "tmin_f", "prcp_in")])
+cat("Days with tmin > tmax:", sum(wx_daily$tmin_f > wx_daily$tmax_f, na.rm = TRUE), "\n")
+
+wx_daily |>
+  dplyr::filter(date >= as.Date("2010-01-01"), date <= as.Date("2025-12-31")) |>
+  dplyr::mutate(year = as.integer(format(date, "%Y"))) |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(days = dplyr::n(), missing_tmax = sum(is.na(tmax_f)),
+                   missing_tmin = sum(is.na(tmin_f)), days_90F = sum(tmax_f >= 90, na.rm = TRUE),
+                   .groups = "drop") |>
+  knitr::kable(caption = "Coverage 2010–2025")
+```
+
+## 2. Monthly values and anomalies
+
+```{r weather-monthly}
+wx_month <- wx_daily |>
+  dplyr::mutate(year = as.integer(format(date, "%Y")),
+                month = as.integer(format(date, "%m"))) |>
+  dplyr::group_by(year, month) |>
+  dplyr::summarise(
+    n_tmax      = sum(!is.na(tmax_f)),
+    tmax_mean   = ifelse(n_tmax >= min_days, mean(tmax_f, na.rm = TRUE), NA),
+    tmin_mean   = ifelse(sum(!is.na(tmin_f)) >= min_days, mean(tmin_f, na.rm = TRUE), NA),
+    hot_days    = ifelse(n_tmax >= min_days, sum(tmax_f >= 90, na.rm = TRUE), NA),
+    prcp_total  = ifelse(sum(!is.na(prcp_in)) >= min_days, sum(prcp_in, na.rm = TRUE), NA),
+    .groups = "drop") |>
+  dplyr::mutate(date = as.Date(sprintf("%04d-%02d-01", year, month))) |>
+  dplyr::arrange(date)
+
+normals <- wx_month |>
+  dplyr::filter(year %in% normal_years) |>
+  dplyr::group_by(month) |>
+  dplyr::summarise(tmax_norm = mean(tmax_mean, na.rm = TRUE),
+                   tmin_norm = mean(tmin_mean, na.rm = TRUE),
+                   hot_norm  = mean(hot_days, na.rm = TRUE),
+                   prcp_norm = mean(prcp_total, na.rm = TRUE),
+                   years_used = sum(!is.na(tmax_mean)), .groups = "drop")
+knitr::kable(normals, digits = 1, caption = "1991–2020 monthly normals, Boston Logan")
+
+wx_month <- wx_month |>
+  dplyr::left_join(normals, by = "month") |>
+  dplyr::mutate(tmax_anom = tmax_mean - tmax_norm,
+                tmin_anom = tmin_mean - tmin_norm,
+                hot_anom  = hot_days - hot_norm,
+                prcp_anom = prcp_total - prcp_norm) |>
+  dplyr::arrange(date) |>
+  dplyr::mutate(dplyr::across(c(tmax_anom, tmin_anom, hot_anom),
+                              list(l1 = ~ dplyr::lag(.x, 1), l2 = ~ dplyr::lag(.x, 2))))
+
+wx_month |>
+  dplyr::filter(year >= 2015, year <= 2025) |>
+  ggplot(aes(date, tmax_anom, fill = tmax_anom > 0)) +
+  geom_col() +
+  scale_fill_manual(values = c("TRUE" = "#d7301f", "FALSE" = "#4575b4"), guide = "none") +
+  labs(x = NULL, y = "°F vs 1991–2020 normal",
+       title = "Monthly mean daily maximum temperature anomaly, Boston Logan") +
+  theme_minimal()
+
+readr::write_csv(wx_daily, file.path(out_wx, "logan_daily.csv"))
+readr::write_csv(wx_month, file.path(out_wx, "logan_monthly_anomalies.csv"))
+```
+
+## 3. Join to 911 data and heat zones
+
+```{r join}
+ct_911 <- readr::cols(GEOID = "c", vintage = "c", ecometric = "c",
+                      year = "i", month = "i", date = readr::col_date(), value = "d")
+e10 <- readr::read_csv(file.path(e911_dir, "911_ct_monthly_2010_2022_std.csv"), col_types = ct_911)
+e20 <- readr::read_csv(file.path(e911_dir, "911_ct_monthly_2023_2025_std.csv"), col_types = ct_911)
+z10 <- readr::read_csv(file.path(zone_dir, "tract_zones_2010.csv"), col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, uhii_mean, heat_zone)
+z20 <- readr::read_csv(file.path(zone_dir, "tract_zones_vulnerability_2020.csv"), col_types = readr::cols(GEOID = "c")) |>
+  dplyr::filter(analysis_tract) |> dplyr::select(GEOID, uhii_mean, heat_zone)
+
+wx_join <- wx_month |> dplyr::select(-year, -month)
+
+d <- dplyr::bind_rows(
+    e10 |> dplyr::filter(year >= 2015, year <= 2022) |> dplyr::inner_join(z10, by = "GEOID") |>
+      dplyr::mutate(period = "2015-2022"),
+    e20 |> dplyr::filter(year >= 2023, year <= 2025) |> dplyr::inner_join(z20, by = "GEOID") |>
+      dplyr::mutate(period = "2023-2025")) |>
+  dplyr::filter(ecometric %in% outcomes) |>
+  dplyr::left_join(wx_join, by = "date") |>
+  dplyr::mutate(unit = paste(period, GEOID), heat_zone = factor(heat_zone))
+
+d |> dplyr::group_by(period) |>
+  dplyr::summarise(tracts = dplyr::n_distinct(GEOID), months = dplyr::n_distinct(date),
+                   months_missing_weather = dplyr::n_distinct(date[is.na(tmax_anom)]),
+                   .groups = "drop") |>
+  knitr::kable()
+```
+
+## 4. First look: deseasonalised call rates vs temperature anomalies
+
+Citywide mean rate per month, minus that calendar month's and that
+year's average, plotted against the temperature anomaly.
+
+```{r first-look, fig.height = 5}
+city <- d |>
+  dplyr::group_by(ecometric, date, year, month, tmax_anom) |>
+  dplyr::summarise(rate = mean(value), .groups = "drop") |>
+  dplyr::group_by(ecometric) |>
+  dplyr::mutate(resid = residuals(lm(log(rate) ~ factor(month) + factor(year)))) |>
+  dplyr::ungroup()
+
+ggplot(city, aes(tmax_anom, resid, colour = month %in% warm_months)) +
+  geom_hline(yintercept = 0, colour = "grey60") +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE, colour = "black", linewidth = 0.6) +
+  scale_colour_manual(values = c("TRUE" = "#d7301f", "FALSE" = "#4575b4"),
+                      labels = c("TRUE" = "May–Sep", "FALSE" = "Oct–Apr"), name = NULL) +
+  facet_wrap(~ ecometric) +
+  labs(x = "Monthly max-temperature anomaly (°F)",
+       y = "Call rate vs usual for that month and year (log)") +
+  theme_minimal() + theme(legend.position = "bottom")
+```
+
+## 5. Model 1 – citywide: hotter-than-normal months
+
+```{r model1-helpers}
+cum_effect <- function(fit, terms, scale = 1) {
+  terms <- intersect(terms, names(coef(fit)))
+  b <- sum(coef(fit)[terms]) * scale
+  se <- sqrt(sum(vcov(fit)[terms, terms])) * scale
+  data.frame(ratio = exp(b), lo = exp(b - 1.96 * se), hi = exp(b + 1.96 * se),
+             p = 2 * pnorm(-abs(b / se)))
+}
+lag_table <- function(fit, base, scale = 1) {
+  rows <- lapply(c(base, paste0(base, "_l1"), paste0(base, "_l2")), function(t) {
+    if (!t %in% names(coef(fit))) return(NULL)
+    cbind(term = t, cum_effect(fit, t, scale))
+  })
+  rbind(do.call(rbind, rows),
+        cbind(term = "cumulative (lags 0-2)",
+              cum_effect(fit, c(base, paste0(base, "_l1"), paste0(base, "_l2")), scale)))
+}
+fit_m1 <- function(dd, base) {
+  f <- as.formula(paste("value ~", base, "+", paste0(base, "_l1"), "+", paste0(base, "_l2"),
+                        "+ prcp_anom | unit + year + month"))
+  fixest::fepois(f, data = dd, cluster = ~ date, notes = FALSE)
+}
+```
+
+Main exposure: max-temperature anomaly. Ratios are per **+5 °F** above
+normal (a clearly hot month), so 1.05 = 5% higher call rate.
+
+```{r model1}
+specs1 <- list(
+  "pooled 2015-2025"         = function(x) x,
+  "2015-2022 only"           = function(x) dplyr::filter(x, period == "2015-2022"),
+  "2023-2025 only"           = function(x) dplyr::filter(x, period == "2023-2025"),
+  "excl. 2020"               = function(x) dplyr::filter(x, year != 2020),
+  "warm season (May-Sep)"    = function(x) dplyr::filter(x, month %in% warm_months)
+)
+
+res1 <- list()
+for (oc in outcomes) for (s in names(specs1)) {
+  dd <- specs1[[s]](dplyr::filter(d, ecometric == oc))
+  r <- tryCatch(lag_table(fit_m1(dd, "tmax_anom"), "tmax_anom", scale = 5),
+                error = function(e) { message(oc, " / ", s, ": ", conditionMessage(e)); NULL })
+  if (!is.null(r)) res1[[length(res1) + 1]] <- cbind(outcome = oc, spec = s, r)
+}
+res1 <- dplyr::bind_rows(res1)
+knitr::kable(res1, digits = 3, row.names = FALSE,
+             caption = "Rate ratio per +5 °F monthly max-temperature anomaly (95% CI); lag 1 = following month")
+```
+
+```{r model1-plot, fig.height = 7}
+res1 |>
+  dplyr::filter(term %in% c("tmax_anom", "cumulative (lags 0-2)")) |>
+  ggplot(aes(ratio, spec, colour = term)) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(aes(xmin = lo, xmax = hi), position = position_dodge(width = 0.5)) +
+  facet_wrap(~ outcome) +
+  labs(x = "Rate ratio per +5 °F above normal (95% CI)", y = NULL, colour = NULL,
+       title = "Do hotter-than-normal months have more 911 calls?") +
+  theme_minimal() + theme(legend.position = "bottom")
+```
+
+### Alternative exposures (pooled)
+
+Warm nights (min-temperature anomaly, per +5 °F) and hot days (days ≥ 90
+°F above normal, per +5 days).
+
+```{r model1-alt}
+res1b <- list()
+for (oc in outcomes) {
+  dd <- dplyr::filter(d, ecometric == oc)
+  for (ex in c("tmin_anom", "hot_anom")) {
+    r <- tryCatch(lag_table(fit_m1(dd, ex), ex, scale = 5), error = function(e) NULL)
+    if (!is.null(r)) res1b[[length(res1b) + 1]] <- cbind(outcome = oc, exposure = ex, r)
+  }
+}
+knitr::kable(dplyr::bind_rows(res1b), digits = 3, row.names = FALSE)
+```
+
+## 6. Model 2 – is the temperature effect stronger in heat-island tracts?
+
+Each coefficient compares a heat zone's response to a +5 °F month with
+Zone 1 (coolest). 1.00 = same response as Zone 1.
+
+```{r model2}
+res2 <- list()
+for (oc in outcomes) for (s in c("pooled 2015-2025", "excl. 2020", "warm season (May-Sep)")) {
+  dd <- specs1[[s]](dplyr::filter(d, ecometric == oc))
+  fit <- tryCatch(
+    fixest::fepois(value ~ i(heat_zone, tmax_anom, ref = "1") +
+                     i(heat_zone, tmax_anom_l1, ref = "1") | unit + date,
+                   data = dd, cluster = ~ unit + date, notes = FALSE),
+    error = function(e) { message(oc, ": ", conditionMessage(e)); NULL })
+  if (is.null(fit)) next
+  ct <- fixest::coeftable(fit)
+  res2[[length(res2) + 1]] <- data.frame(
+    outcome = oc, spec = s, term = rownames(ct),
+    ratio = exp(5 * ct[, 1]), lo = exp(5 * (ct[, 1] - 1.96 * ct[, 2])),
+    hi = exp(5 * (ct[, 1] + 1.96 * ct[, 2])), p = ct[, 4], row.names = NULL)
+}
+res2 <- dplyr::bind_rows(res2) |>
+  dplyr::mutate(zone = sub("^heat_zone::(\\d+):.*$", "\\1", term),
+                lag  = ifelse(grepl("_l1$", term), "lag 1", "lag 0"))
+knitr::kable(dplyr::select(res2, outcome, spec, zone, lag, ratio, lo, hi, p), digits = 3)
+
+ggplot(dplyr::filter(res2, spec == "pooled 2015-2025"),
+       aes(zone, ratio, colour = lag)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(aes(ymin = lo, ymax = hi), position = position_dodge(width = 0.4)) +
+  facet_wrap(~ outcome) +
+  labs(x = "Heat zone (vs Zone 1)", y = "Response to +5 °F relative to Zone 1 (95% CI)",
+       colour = NULL) +
+  theme_minimal() + theme(legend.position = "bottom")
+```
+
+## 7. Save
+
+```{r save}
+readr::write_csv(res1, file.path(out_dir, "model1_citywide.csv"))
+readr::write_csv(dplyr::bind_rows(res1b), file.path(out_dir, "model1_alt_exposures.csv"))
+readr::write_csv(res2, file.path(out_dir, "model2_heat_zones.csv"))
+list.files(c(out_wx, out_dir), full.names = TRUE)
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

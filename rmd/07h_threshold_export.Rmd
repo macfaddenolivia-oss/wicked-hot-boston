@@ -1,0 +1,37 @@
+---
+title: "07h – Export the hot-day (90 °F) and warm-day (80 °F) results for the website"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+Copies the threshold-day results into `data/site/` for the website. Nothing is recalculated. 90 °F: `06c` (police incident types) and `06l` (gunfire); 80 °F: `11_future_summers`. Each row: change on days at or above the threshold vs other May–September days, over that day and the next 3 days. Run after `11`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{r export}
+f90  <- "data/clean/daily/summer/summer_main_cumulative.csv"     # 06c
+fg90 <- "data/clean/daily/gunfire/gunfire_summer_extremes.csv"   # 06l
+f80  <- "data/clean/future/warm_day_effects.csv"                 # 11
+stopifnot(file.exists(f90), file.exists(fg90), file.exists(f80))
+labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+            robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+            threats = "Threats", all_gunfire = "All gunfire", victim_shootings = "Shooting victims")
+keep <- function(d) dplyr::select(d, outcome, rr, lo, hi, log_rr, se)
+x <- dplyr::bind_rows(
+  readr::read_csv(f90, show_col_types = FALSE) |> dplyr::filter(exposure == "hot_day", outcome %in% names(labels)) |>
+    keep() |> dplyr::mutate(threshold_f = 90),
+  readr::read_csv(fg90, show_col_types = FALSE) |> dplyr::filter(group == "Citywide", exposure == "hot_day", outcome %in% names(labels)) |>
+    keep() |> dplyr::mutate(threshold_f = 90),
+  readr::read_csv(f80, show_col_types = FALSE) |> dplyr::filter(outcome %in% names(labels)) |>
+    keep() |> dplyr::mutate(threshold_f = 80)) |>
+  dplyr::mutate(label = labels[outcome], p = 2 * pnorm(-abs(log_rr / se)), clear = lo > 1 | hi < 1)
+readr::write_csv(x, "data/site/threshold_days.csv")
+knitr::kable(dplyr::transmute(x, threshold_f, label,
+                              change = sprintf("%+.1f%% (%+.1f to %+.1f)", 100*(rr-1), 100*(lo-1), 100*(hi-1)),
+                              p = signif(p, 2), clear),
+             caption = "Written to data/site/threshold_days.csv")
+```

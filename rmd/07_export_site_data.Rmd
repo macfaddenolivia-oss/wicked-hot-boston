@@ -1,0 +1,269 @@
+---
+title: "07 – Export data for the website"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+Writes the small, summary-level files the website uses into `data/site/`. Nothing here fits a model or changes a result: it reads existing outputs from `data/clean/`, selects and rounds columns, simplifies map shapes, and adds p-values computed in R from each saved log RR and standard error.
+
+What goes on the website (and what does not):
+
+- **Maps:** tract heat zones, heat-island index, night-time temperature and vulnerability measures (ACS, CDC PLACES); the downtown heat-island core.
+- **Crime results:** citywide only (effects, curves, time of day, summer extremes, attributable incidents). **No crime counts or rates by tract or neighbourhood**, as decided to avoid stigmatising neighbourhoods. Gun calls are not included.
+- **Never exported:** incident-level police data, daily counts by place, or anything that could identify an incident.
+
+Inputs are read only. Run after `03`, `03b`, `06b`, `06c` and `06h`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+## 0. Settings
+
+```{r settings}
+f_tr20   <- "data/raw/tracts/census_tracts_boston_2020.json"
+f_zones  <- "data/clean/zones/tract_zones_vulnerability_2020.csv"
+f_prof   <- "data/clean/zones/zone_profile_2020.csv"
+poly_dir <- "data/clean/heat/polygons"
+d_daily  <- "data/clean/daily"
+d_summer <- "data/clean/daily/summer"
+d_ses    <- "data/clean/daily/ses_modification"
+d_gun    <- "data/clean/daily/gunfire"                 # from 06l
+out_dir  <- "data/site"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(!grepl("data/raw", out_dir))
+
+needed <- c(f_tr20, f_zones, f_prof,
+            file.path(poly_dir, "heat_island_cores_uhii.geojson"),
+            file.path(poly_dir, "heat_island_cores_night_3am.geojson"),
+            file.path(d_daily, c("main_curve.csv", "main_cumulative_rr.csv", "sensitivity_per5F.csv",
+                                 "timing_per5F.csv", "attributable_warm_days.csv", "main_lag_rr.csv")),
+            file.path(d_summer, c("summer_main_cumulative.csv", "summer_day_night.csv")),
+            file.path(d_ses, "heat_effect_by_poverty_quintile.csv"),
+            "data/clean/daily/heat_island_tests/pooled_tests.csv",
+            file.path(d_gun, c("gunfire_curve.csv", "gunfire_per5F.csv", "gunfire_lag_rr.csv",
+                               "gunfire_summer_extremes.csv")))
+missing <- needed[!file.exists(needed)]
+if (length(missing)) stop("Missing inputs (re-knit the script that makes them):\n", paste(missing, collapse = "\n"))
+
+outcome_labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+                    robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+                    threats = "Threats", shootings = "Shootings")
+# Gunfire (06l) replaces the police "Shootings" flag, whose meaning changes in 2019 (see 06k/06l)
+gun_labels <- c(all_gunfire = "All gunfire", victim_shootings = "Shooting victims")
+gun_from_06l <- c("All gunfire" = "All gunfire", "Shooting victims (approx.)" = "Shooting victims")
+drop_lab <- "Shootings"
+g5   <- readr::read_csv(file.path(d_gun, "gunfire_per5F.csv")) |> dplyr::filter(outcome %in% names(gun_labels))
+gsum <- readr::read_csv(file.path(d_gun, "gunfire_summer_extremes.csv")) |> dplyr::filter(outcome %in% names(gun_labels))
+# two-sided Wald p-value from the saved log RR and its standard error
+p_wald <- function(log_rr, se) signif(2 * pnorm(-abs(log_rr / se)), 2)
+# ratio of two independent effects (z test on the log scale), as in 06b and 06c
+ratio_test <- function(log_a, se_a, log_b, se_b) {
+  d <- log_a - log_b; s <- sqrt(se_a^2 + se_b^2)
+  data.frame(ratio = round(exp(d), 6), lo = round(exp(d - 1.96 * s), 6),
+             hi = round(exp(d + 1.96 * s), 6), p = signif(2 * pnorm(-abs(d / s)), 2))
+}
+```
+
+## 1. Tract map layer
+
+Heat and vulnerability for the 190 analysis tracts (2020). Shapes simplified to about 10 m so the file stays small.
+
+```{r tracts}
+tr <- sf::st_read(f_tr20, quiet = TRUE)
+id <- grep("^GEOID", names(tr), value = TRUE, ignore.case = TRUE)[1]
+tr <- dplyr::transmute(tr, GEOID = as.character(.data[[id]]))
+
+z <- readr::read_csv(f_zones, col_types = readr::cols(GEOID = "c"))
+keep <- intersect(c("GEOID", "analysis_tract", "heat_zone", "uhii_mean", "ta_3am_mean", "ta_3pm_mean",
+                    "acs_pop", "pct_65plus", "pct_living_alone", "pct_poverty", "med_income",
+                    "pct_no_vehicle", "pct_renters", "pct_limited_eng",
+                    "COPD", "CHD", "DISABILITY", "SHUTUTILITY", "FOODINSECU", "HOUSINSECU",
+                    "vuln_count", "hot_vulnerable"), names(z))
+z <- dplyr::select(z, dplyr::all_of(keep))
+
+tracts <- dplyr::inner_join(tr, z, by = "GEOID") |>
+  sf::st_transform(2249) |>
+  sf::st_simplify(preserveTopology = TRUE, dTolerance = 30) |>   # 30 ft ≈ 10 m
+  sf::st_transform(4326) |>
+  dplyr::mutate(dplyr::across(where(is.double) & !dplyr::any_of("med_income"), ~ round(.x, 1)))
+cat("Tracts:", nrow(tracts), "| analysis tracts:", sum(tracts$analysis_tract %in% TRUE), "\n")
+sf::st_write(tracts, file.path(out_dir, "tracts.geojson"), delete_dsn = TRUE, quiet = TRUE)
+```
+
+## 2. Heat-island cores
+
+```{r cores}
+for (nm in c("heat_island_cores_uhii", "heat_island_cores_night_3am")) {
+  x <- sf::st_read(file.path(poly_dir, paste0(nm, ".geojson")), quiet = TRUE) |>
+    sf::st_transform(2249) |>
+    sf::st_simplify(preserveTopology = TRUE, dTolerance = 30) |>
+    sf::st_transform(4326)
+  sf::st_write(x, file.path(out_dir, paste0(nm, ".geojson")), delete_dsn = TRUE, quiet = TRUE)
+}
+```
+
+## 3. Who lives in each heat zone
+
+```{r profile}
+readr::read_csv(f_prof) |>
+  dplyr::mutate(dplyr::across(where(is.numeric), ~ round(.x, 2))) |>
+  readr::write_csv(file.path(out_dir, "zone_profile.csv"))
+```
+
+## 4. Citywide heat and crime results
+
+```{r results}
+# Temperature–response curve, cumulative over lags 0–3, vs a 61 °F day
+dplyr::bind_rows(
+  readr::read_csv(file.path(d_daily, "main_curve.csv")) |> dplyr::filter(outcome != drop_lab),
+  readr::read_csv(file.path(d_gun, "gunfire_curve.csv")) |>
+    dplyr::filter(outcome %in% names(gun_from_06l)) |> dplyr::mutate(outcome = gun_from_06l[outcome])) |>
+  dplyr::mutate(dplyr::across(c(rr, lo, hi), ~ round(.x, 6))) |>
+  readr::write_csv(file.path(out_dir, "curve.csv"))
+
+# Per +5 °F effects: main model and warm season only
+readr::read_csv(file.path(d_daily, "sensitivity_per5F.csv")) |>
+  dplyr::filter(check %in% c("Main (linear, lags 0–3)", "Warm season only (May–Sep)")) |>
+  dplyr::filter(outcome != "shootings") |>
+  dplyr::bind_rows(dplyr::filter(g5, group == "Citywide",
+                                 check %in% c("Main (linear, lags 0–3)", "Warm season only (May–Sep)"))) |>
+  dplyr::transmute(check, outcome = c(outcome_labels, gun_labels)[outcome],
+                   rr = round(rr, 6), lo = round(lo, 6), hi = round(hi, 6), p = p_wald(log_rr, se)) |>
+  readr::write_csv(file.path(out_dir, "effects_per5F.csv"))
+
+# Lag-specific effects at the 95th percentile day
+dplyr::bind_rows(
+  readr::read_csv(file.path(d_daily, "main_lag_rr.csv")) |> dplyr::filter(outcome != drop_lab),
+  readr::read_csv(file.path(d_gun, "gunfire_lag_rr.csv")) |>
+    dplyr::filter(outcome %in% names(gun_from_06l)) |> dplyr::mutate(outcome = gun_from_06l[outcome])) |>
+  dplyr::mutate(dplyr::across(c(rr, lo, hi), ~ round(.x, 6))) |>
+  readr::write_csv(file.path(out_dir, "lags.csv"))
+
+# Night vs day, weekday vs weekend
+readr::read_csv(file.path(d_daily, "timing_per5F.csv")) |>
+  dplyr::filter(outcome != "shootings") |>
+  dplyr::bind_rows(dplyr::filter(g5, check == "Main (linear, lags 0–3)", group != "Citywide") |>
+                     dplyr::mutate(subset = group)) |>
+  dplyr::transmute(subset, outcome = c(outcome_labels, gun_labels)[outcome],
+                   rr = round(rr, 6), lo = round(lo, 6), hi = round(hi, 6), p = p_wald(log_rr, se)) |>
+  readr::write_csv(file.path(out_dir, "timing.csv"))
+
+# Summer extremes (May–Sep): hot day, heat wave, hot night
+readr::read_csv(file.path(d_summer, "summer_main_cumulative.csv")) |>
+  dplyr::filter(outcome != "shootings") |>
+  dplyr::bind_rows(dplyr::filter(gsum, group == "Citywide")) |>
+  dplyr::transmute(exposure, outcome = c(outcome_labels, gun_labels)[outcome], exposed_days,
+                   rr = round(rr, 6), lo = round(lo, 6), hi = round(hi, 6), p = p_wald(log_rr, se)) |>
+  readr::write_csv(file.path(out_dir, "summer_extremes.csv"))
+
+# Summer extremes split into night and daytime incidents
+readr::read_csv(file.path(d_summer, "summer_day_night.csv")) |>
+  dplyr::filter(outcome != "shootings") |>
+  dplyr::bind_rows(dplyr::filter(gsum, group != "Citywide") |> dplyr::select(-exposed_days)) |>
+  dplyr::transmute(group, exposure, outcome = c(outcome_labels, gun_labels)[outcome],
+                   rr = round(rr, 6), lo = round(lo, 6), hi = round(hi, 6), p = p_wald(log_rr, se)) |>
+  readr::write_csv(file.path(out_dir, "summer_day_night.csv"))
+
+# Incidents attributable to days warmer than 61 °F
+# (no attributable numbers for gunfire; the old Shootings rows are dropped)
+readr::read_csv(file.path(d_daily, "attributable_warm_days.csv")) |>
+  dplyr::filter(outcome != "shootings") |>
+  dplyr::transmute(outcome = outcome_labels[outcome], part, total_incidents,
+                   an = round(an), an_lo = round(an_lo), an_hi = round(an_hi),
+                   af = round(af, 1), af_lo = round(af_lo, 1), af_hi = round(af_hi, 1)) |>
+  readr::write_csv(file.path(out_dir, "attributable.csv"))
+
+# Heat effect by poverty fifth (relative effects only, no counts)
+# (gunfire not run by poverty fifth; the old Shootings rows are dropped)
+readr::read_csv(file.path(d_ses, "heat_effect_by_poverty_quintile.csv")) |>
+  dplyr::filter(!outcome %in% c(drop_lab, "shootings")) |>
+  dplyr::mutate(dplyr::across(c(rr, lo, hi), ~ round(.x, 6)), p = signif(p, 2)) |>
+  readr::write_csv(file.path(out_dir, "by_poverty_fifth.csv"))
+```
+
+## 5. Formal comparison tests
+
+These reproduce the comparison tables printed in `06b` (night vs day, weekend vs weekday), `06c` (night vs day on hot days, heat waves and hot nights) and `06e` (pooled heat-island tests), so the site can show the test behind each statement instead of comparing two intervals by eye.
+
+```{r comparisons}
+# 06b: all year, per +5 °F
+tm <- readr::read_csv(file.path(d_daily, "timing_per5F.csv")) |> dplyr::filter(outcome != "shootings") |>
+  dplyr::bind_rows(dplyr::filter(g5, check == "Main (linear, lags 0–3)", group != "Citywide") |>
+                     dplyr::mutate(subset = group))
+pairs <- list(c("Night (18-05)", "Daytime (06-17)"), c("Weekends", "Weekdays"),
+              c("Weekday night", "Weekday daytime"), c("Weekend night", "Weekend daytime"))
+cmp_year <- dplyr::bind_rows(lapply(pairs, function(pr) {
+  x <- dplyr::inner_join(dplyr::filter(tm, subset == pr[1]), dplyr::filter(tm, subset == pr[2]),
+                         by = "outcome", suffix = c("_a", "_b"))
+  cbind(source = "All year, per +5 °F", comparison = paste(pr[1], "vs", pr[2]), exposure = "per5F",
+        outcome = c(outcome_labels, gun_labels)[x$outcome], ratio_test(x$log_rr_a, x$se_a, x$log_rr_b, x$se_b))
+}))
+
+# 06c: summer extremes, night vs daytime incidents
+dn <- readr::read_csv(file.path(d_summer, "summer_day_night.csv")) |> dplyr::filter(outcome != "shootings") |>
+  dplyr::bind_rows(dplyr::filter(gsum, group != "Citywide"))
+x <- dplyr::inner_join(dplyr::filter(dn, group == "Night (18-05)"), dplyr::filter(dn, group == "Daytime (06-17)"),
+                       by = c("exposure", "outcome"), suffix = c("_a", "_b"))
+cmp_summer <- cbind(source = "Summer (May–Sep)", comparison = "Night vs daytime",
+                    exposure = x$exposure, outcome = c(outcome_labels, gun_labels)[x$outcome],
+                    ratio_test(x$log_rr_a, x$se_a, x$log_rr_b, x$se_b))
+
+dplyr::bind_rows(cmp_year, cmp_summer) |>
+  readr::write_csv(file.path(out_dir, "comparisons.csv"))
+
+# 06e: pooled tests of a stronger heat effect in hotter places (relative effects only)
+readr::read_csv("data/clean/daily/heat_island_tests/pooled_tests.csv") |>
+  dplyr::filter(!outcome %in% c(drop_lab, "shootings")) |>
+  dplyr::transmute(comparison, exposure, outcome,
+                   ratio = round(ratio, 6), lo = round(ratio_lo, 6), hi = round(ratio_hi, 6),
+                   p = signif(p, 2)) |>
+  readr::write_csv(file.path(out_dir, "heat_island_tests.csv"))
+
+# Show the night vs day tests so they can be checked against 06b and 06c
+dplyr::bind_rows(cmp_year, cmp_summer) |>
+  dplyr::filter(grepl("Night", comparison)) |>
+  dplyr::mutate(ratio_ci = sprintf("%.3f (%.3f to %.3f)", ratio, lo, hi)) |>
+  dplyr::select(source, exposure, outcome, ratio_ci, p) |>
+  knitr::kable(caption = "Night vs day ratio of effects (> 1 = larger effect at night); should match 06b, 06c and 06l")
+
+# No "Shootings" left in any export; gunfire present
+for (f in c("curve.csv", "effects_per5F.csv", "lags.csv", "timing.csv", "summer_extremes.csv",
+            "summer_day_night.csv", "comparisons.csv")) {
+  o <- unique(readr::read_csv(file.path(out_dir, f), show_col_types = FALSE)$outcome)
+  stopifnot(!drop_lab %in% o, all(gun_labels %in% o))
+}
+readr::read_csv(file.path(out_dir, "effects_per5F.csv"), show_col_types = FALSE) |>
+  dplyr::filter(outcome %in% gun_labels) |>
+  knitr::kable(caption = "Gunfire per +5 °F as exported (should match 06l)", digits = 4)
+```
+
+## 6. Check what was written
+
+```{r check}
+f <- list.files(out_dir, full.names = TRUE)
+data.frame(file = basename(f), kb = round(file.size(f) / 1024)) |>
+  knitr::kable(caption = "Files in data/site (keep each well under 1 MB)")
+
+# Safety check: no incident-level or place-level crime columns in any export
+crime_cols <- c("INCIDENT_NUMBER", "OCCURRED_ON_DATE", "lat", "lon", outcomes = names(outcome_labels), names(gun_labels))
+leaks <- unlist(lapply(f[grepl("\\.(csv|geojson)$", f)], function(x) {
+  nm <- if (grepl("geojson$", x)) names(sf::st_read(x, quiet = TRUE)) else names(readr::read_csv(x, n_max = 1))
+  if (any(nm %in% crime_cols)) basename(x)
+}))
+if (length(leaks)) stop("Crime columns found in: ", paste(leaks, collapse = ", ")) else cat("No incident or place-level crime columns exported.\n")
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

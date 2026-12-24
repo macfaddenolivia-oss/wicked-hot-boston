@@ -1,0 +1,23 @@
+{
+"type": "FeatureCollection",
+"name": "cooling_centers_2026",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{ "type": "Feature", "properties": { "name": "BCYF Curley", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.035462946999985, 42.329207249 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Curtis Hall", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.114899934999983, 42.308851140000044 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Gallivan", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.08241753599998, 42.275222176000071 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Gibbons (for older adults)", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.069916813999953, 42.379769017000051 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Grove Hall Senior Center", "opens": 9.0, "closes": 16.0 }, "geometry": { "type": "Point", "coordinates": [ -71.082323910999946, 42.308854716000049 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Holland", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.073619122999958, 42.30614024700003 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Hyde Park", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.120992230999946, 42.256425231000037 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Nazzaro", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.054496880999977, 42.365299680000085 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Paris Street", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.037522024999987, 42.372881631000034 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Quincy", "opens": 10.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.064961768999979, 42.34794927600008 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Roche", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.149306155999966, 42.286935990000075 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Roslindale", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.127638424999986, 42.286576473000018 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Shelburne", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.090203292999945, 42.322410631000032 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Tobin", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.098161688999937, 42.332401925000042 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Vine Street", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.076714773999981, 42.326781808000071 ] } },
+{ "type": "Feature", "properties": { "name": "BCYF Jackson Mann", "opens": 9.0, "closes": 17.0 }, "geometry": { "type": "Point", "coordinates": [ -71.137494257672344, 42.352232325250185 ] } }
+]
+}

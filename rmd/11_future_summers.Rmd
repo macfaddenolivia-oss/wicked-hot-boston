@@ -1,0 +1,239 @@
+---
+title: "11 – Future summers: a what-if scenario from the Heat Plan's projections"
+author: "Olivia Macfadden"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+---
+
+## Purpose
+
+**What if** the association between hot days (daily high of 90 °F or more) and police-reported incidents seen in Boston from June 2015 to December 2025 held in the future, and the number of hot days rose as the Boston Heat Resilience Plan (2022) projects?
+
+This is a scenario, **not a forecast**. It assumes the same population, the same behavior and policing, the same reporting, and that each extra hot day adds the same amount as a hot day does today. Its purpose is planning for services and cooling, not policing.
+
+**Method.** For each period and emissions scenario:
+
+- extra hot days per year = projected days over 90 °F − the Heat Plan's own baseline (10 days a year, 1986–2015);
+- extra incidents per summer ≈ extra hot days × incidents on an ordinary (not hot) summer day × (rate ratio for a hot day − 1).
+
+The rate ratio is the cumulative effect of a hot day over that day and the next 3 days, compared with other May–September days (`06c` for police incident types, `06l` for gunfire). The low and high ends of each projected range are shown separately; the 95% interval runs from the low end with the lower confidence limit to the high end with the upper confidence limit.
+
+**Inputs only read.** Projections are typed from the Heat Plan into `data/raw/heat_plan/heat_plan_projections.csv` (check every value against the page given). Outputs go to `data/clean/future/`. Run after `06b`, `06c` and `06l`.
+
+```{r setup, include = FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 6)
+```
+
+## 0. Settings
+
+```{r settings}
+library(ggplot2)
+study_start <- as.Date("2015-06-15"); study_end <- as.Date("2025-12-31")
+summer <- 5:9
+hot_day_thr <- 90
+
+f_proj  <- "data/raw/heat_plan/heat_plan_projections.csv"
+f_sum   <- "data/clean/daily/summer/summer_main_cumulative.csv"        # 06c
+f_gsum  <- "data/clean/daily/gunfire/gunfire_summer_extremes.csv"      # 06l
+f_daily <- "data/clean/daily/daily_counts_by_group.csv"                # 06b
+f_gun   <- "data/clean/daily/gunfire/gunfire_daily_counts.csv"         # 06l
+f_wx    <- "data/clean/weather/logan_daily.csv"                        # 05
+out_dir <- "data/clean/future"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.exists(f_proj), file.exists(f_sum), file.exists(f_gsum),
+          file.exists(f_daily), file.exists(f_gun), file.exists(f_wx))
+
+labels <- c(agg_assault = "Aggravated assault", simple_assault = "Simple assault",
+            robbery = "Robbery", disorder = "Disorder", vandalism = "Vandalism",
+            threats = "Threats", all_gunfire = "All gunfire", victim_shootings = "Shooting victims")
+```
+
+## 1. Projections (as typed from the Heat Plan)
+
+```{r projections}
+proj <- readr::read_csv(f_proj, show_col_types = FALSE)
+knitr::kable(proj, caption = "Days over 90 °F per year, Boston Heat Resilience Plan (2022). Check each value against the page.")
+p90 <- dplyr::filter(proj, metric == "days_over_90F")
+base_days <- p90$days_low[p90$scenario == "observed baseline"]
+stopifnot(length(base_days) == 1)
+fut <- dplyr::filter(p90, scenario != "observed baseline") |>
+  dplyr::mutate(extra_low = days_low - base_days, extra_high = days_high - base_days)
+```
+
+## 2. Hot days today, at Logan
+
+For comparison with the Heat Plan's baseline (which comes from a climate model dataset for 1986–2015, not from Logan).
+
+```{r observed}
+wx <- readr::read_csv(f_wx, col_types = readr::cols(date = "D", .default = "d"))
+obs <- wx |>
+  dplyr::filter(date >= as.Date("2016-01-01"), date <= study_end) |>   # full years only
+  dplyr::mutate(year = format(date, "%Y")) |>
+  dplyr::group_by(year) |>
+  dplyr::summarise(days_over_90F = sum(tmax_f >= hot_day_thr, na.rm = TRUE), .groups = "drop")
+knitr::kable(obs, caption = "Days with a daily high of 90 °F or more at Logan, 2016–2025")
+cat("Mean per year, 2016–2025:", round(mean(obs$days_over_90F), 1),
+    "| Heat Plan baseline (1986–2015):", base_days, "\n")
+```
+
+## 3. Hot-day effects and ordinary summer days
+
+```{r effects}
+eff <- dplyr::bind_rows(
+  readr::read_csv(f_sum, show_col_types = FALSE) |>
+    dplyr::filter(exposure == "hot_day", outcome %in% names(labels)),
+  readr::read_csv(f_gsum, show_col_types = FALSE) |>
+    dplyr::filter(group == "Citywide", exposure == "hot_day", outcome %in% names(labels)) |>
+    dplyr::select(-group)) |>
+  dplyr::select(outcome, rr, lo, hi, log_rr, se)
+
+# Incidents on an ordinary summer day (May–Sep, daily high below 90 °F), study period
+base_rate <- function(df, outs) {
+  df |>
+    dplyr::filter(group == "Citywide", date >= study_start, date <= study_end) |>
+    dplyr::left_join(dplyr::select(wx, date, tmax_f), by = "date") |>
+    dplyr::filter(as.integer(format(date, "%m")) %in% summer, tmax_f < hot_day_thr) |>
+    dplyr::summarise(dplyr::across(dplyr::all_of(outs), ~ mean(.x, na.rm = TRUE))) |>
+    tidyr::pivot_longer(dplyr::everything(), names_to = "outcome", values_to = "per_ordinary_day")
+}
+daily <- readr::read_csv(f_daily, col_types = readr::cols(date = "D", group = "c", .default = "d"))
+gun   <- readr::read_csv(f_gun,   col_types = readr::cols(date = "D", group = "c", .default = "d"))
+rates <- dplyr::bind_rows(
+  base_rate(daily, intersect(names(labels), names(daily))),
+  base_rate(gun,   intersect(c("all_gunfire", "victim_shootings"), names(gun))))
+
+eff <- dplyr::inner_join(eff, rates, by = "outcome") |>
+  dplyr::mutate(p = 2 * pnorm(-abs(log_rr / se)), clear = lo > 1)
+eff |>
+  dplyr::transmute(outcome = labels[outcome],
+                   `hot day vs other summer days (95% CI)` = sprintf("%+.1f%% (%+.1f to %+.1f)", 100*(rr-1), 100*(lo-1), 100*(hi-1)),
+                   p = signif(p, 2), `per ordinary summer day` = round(per_ordinary_day, 2),
+                   `clear increase?` = ifelse(clear, "yes", "no")) |>
+  knitr::kable(caption = "Inputs to the scenario")
+```
+
+Only outcomes with a **clear** hot-day increase (95% CI above no change) are carried into the scenario: for the others, the data do not show that an extra hot day adds incidents.
+
+## 4. Scenario
+
+```{r scenario}
+sc <- tidyr::crossing(fut, dplyr::filter(eff, clear)) |>
+  dplyr::mutate(
+    extra_at_low   = extra_low  * per_ordinary_day * (rr - 1),
+    extra_at_high  = extra_high * per_ordinary_day * (rr - 1),
+    interval_low   = extra_low  * per_ordinary_day * (lo - 1),
+    interval_high  = extra_high * per_ordinary_day * (hi - 1),
+    outcome_label  = labels[outcome])
+readr::write_csv(sc, file.path(out_dir, "future_summers_scenario.csv"))
+
+sc |>
+  dplyr::transmute(outcome = outcome_label, scenario, period,
+                   `extra hot days per year` = sprintf("%d to %d", extra_low, extra_high),
+                   `extra incidents per summer` = sprintf("%.0f to %.0f", extra_at_low, extra_at_high),
+                   `95% interval` = sprintf("%.0f to %.0f", interval_low, interval_high)) |>
+  knitr::kable(caption = "What if today's hot-day association held: extra incidents per summer, citywide")
+```
+
+```{r plot}
+ggplot(sc, aes(x = paste(period, scenario, sep = "\n"), colour = outcome_label)) +
+  geom_linerange(aes(ymin = interval_low, ymax = interval_high), position = position_dodge(0.5), alpha = 0.4, linewidth = 4) +
+  geom_linerange(aes(ymin = extra_at_low, ymax = extra_at_high), position = position_dodge(0.5), linewidth = 1.5) +
+  labs(x = NULL, y = "Extra incidents per summer (citywide)", colour = NULL,
+       caption = "Dark bar: low to high end of the projected range. Light bar: 95% interval.") +
+  theme_minimal() + theme(legend.position = "top")
+```
+
+## 5. Warm days (daily high of 80 °F or more)
+
+The hot-day (90 °F) effects above are mostly unclear, while most of the heat-related assaults come from moderately warm days (`06b`, attributable section). The Heat Plan also projects days over 80 °F, so the same scenario is repeated for warm days. The warm-day effect is estimated here with the same design as `06c`: May–September, a day of 80 °F or more compared with other days of the same weekday, month and year, over that day and the next 3 days, adjusted for rain and holidays.
+
+```{r warm-model}
+warm_thr <- 80
+nth_wday <- function(year, month, wday, n) {
+  d <- seq(as.Date(sprintf("%d-%02d-01", year, month)), by = "day", length.out = 31)
+  d <- d[as.integer(format(d, "%m")) == month & as.integer(format(d, "%u")) == wday]
+  if (n > 0) d[n] else d[length(d)]
+}
+holidays <- do.call(c, lapply(2015:2026, function(y) c(
+  as.Date(sprintf("%d-01-01", y)), as.Date(sprintf("%d-07-04", y)),
+  as.Date(sprintf("%d-11-11", y)), as.Date(sprintf("%d-12-25", y)),
+  if (y >= 2021) as.Date(sprintf("%d-06-19", y)),
+  nth_wday(y, 1, 1, 3), nth_wday(y, 2, 1, 3), nth_wday(y, 4, 1, 3),
+  nth_wday(y, 5, 1, -1), nth_wday(y, 9, 1, 1), nth_wday(y, 10, 1, 2), nth_wday(y, 11, 4, 4))))
+prep <- function(df) df |>
+  dplyr::filter(group == "Citywide", date >= study_start, date <= study_end) |>
+  dplyr::select(-group) |>
+  dplyr::left_join(dplyr::select(wx, date, tmax_f, prcp_in), by = "date") |>
+  dplyr::mutate(warm = as.integer(tmax_f >= warm_thr),
+                year = as.integer(format(date, "%Y")), month = as.integer(format(date, "%m")),
+                stratum = factor(paste(year, month, format(date, "%u"), sep = "-")),
+                holiday = as.integer(date %in% holidays)) |>
+  dplyr::arrange(date)
+fit_warm <- function(d, o) {
+  cb <- dlnm::crossbasis(d$warm, lag = 3, argvar = list(fun = "lin"), arglag = list(fun = "integer"))
+  y <- d[[o]]; y[!d$month %in% summer] <- NA
+  tot <- tapply(y, d$stratum, sum, na.rm = TRUE); y[d$stratum %in% names(tot)[tot == 0]] <- NA
+  d$y <- y
+  mod <- gnm::gnm(y ~ cb + prcp_in + holiday, eliminate = stratum, family = quasipoisson,
+                  data = d, na.action = "na.exclude")
+  p <- dlnm::crosspred(cb, mod, at = 1, cen = 0, cumul = TRUE)
+  data.frame(outcome = o, rr = unname(p$allRRfit), lo = unname(p$allRRlow), hi = unname(p$allRRhigh),
+             log_rr = unname(p$allfit), se = unname(p$allse))
+}
+dp <- prep(daily); dg <- prep(gun)
+pol_out <- intersect(names(labels), names(daily)); gun_out <- intersect(c("all_gunfire", "victim_shootings"), names(gun))
+warm_eff <- dplyr::bind_rows(lapply(pol_out, function(o) fit_warm(dp, o)),
+                             lapply(gun_out, function(o) fit_warm(dg, o)))
+ordinary <- function(d, outs) d |>
+  dplyr::filter(month %in% summer, tmax_f < warm_thr) |>
+  dplyr::summarise(dplyr::across(dplyr::all_of(outs), ~ mean(.x, na.rm = TRUE))) |>
+  tidyr::pivot_longer(dplyr::everything(), names_to = "outcome", values_to = "per_ordinary_day")
+warm_eff <- warm_eff |>
+  dplyr::inner_join(dplyr::bind_rows(ordinary(dp, pol_out), ordinary(dg, gun_out)), by = "outcome") |>
+  dplyr::mutate(p = 2 * pnorm(-abs(log_rr / se)), clear = lo > 1)
+readr::write_csv(warm_eff, file.path(out_dir, "warm_day_effects.csv"))
+cat("Summer days of 80 °F or more, study period:", sum(dp$warm[dp$month %in% summer], na.rm = TRUE), "\n")
+warm_eff |>
+  dplyr::transmute(outcome = labels[outcome],
+                   `warm day vs other summer days (95% CI)` = sprintf("%+.1f%% (%+.1f to %+.1f)", 100*(rr-1), 100*(lo-1), 100*(hi-1)),
+                   p = signif(p, 2), `per ordinary summer day (below 80 °F)` = round(per_ordinary_day, 2),
+                   `clear increase?` = ifelse(clear, "yes", "no")) |>
+  knitr::kable(caption = "Warm days (80 °F or more) vs other summer days, lags 0–3")
+```
+
+```{r warm-scenario}
+fut80 <- dplyr::filter(proj, metric == "days_over_80F")
+base80 <- fut80$days_low[fut80$scenario == "current"]
+if (length(base80) == 1 && any(warm_eff$clear)) {
+  sc80 <- tidyr::crossing(dplyr::filter(fut80, scenario != "current") |>
+                            dplyr::mutate(extra_low = days_low - base80, extra_high = days_high - base80),
+                          dplyr::filter(warm_eff, clear)) |>
+    dplyr::mutate(extra_at_low  = extra_low  * per_ordinary_day * (rr - 1),
+                  extra_at_high = extra_high * per_ordinary_day * (rr - 1),
+                  interval_low  = extra_low  * per_ordinary_day * (lo - 1),
+                  interval_high = extra_high * per_ordinary_day * (hi - 1),
+                  outcome_label = labels[outcome])
+  readr::write_csv(sc80, file.path(out_dir, "future_summers_scenario_80F.csv"))
+  sc80 |>
+    dplyr::transmute(outcome = outcome_label, scenario, period,
+                     `extra warm days per year` = sprintf("%d to %d", extra_low, extra_high),
+                     `extra incidents per summer` = sprintf("%.0f to %.0f", extra_at_low, extra_at_high),
+                     `95% interval` = sprintf("%.0f to %.0f", interval_low, interval_high)) |>
+    knitr::kable(caption = "What if today's warm-day association held: extra incidents per summer, citywide")
+} else cat("No days_over_80F rows with a 'current' baseline in the projections file, or no clear warm-day increase: scenario not run.\n")
+```
+
+## Reading the results
+
+Write here, in your own words, what the scenario shows and its assumptions: same population, behavior, policing and reporting as 2015–2025; hot days only (the Heat Plan does not project hot nights); each extra hot day adds what a hot day adds today; no adaptation such as more air conditioning or cooling services.
+
+## Session info
+
+```{r session}
+sessionInfo()
+```

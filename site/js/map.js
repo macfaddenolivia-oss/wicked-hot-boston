@@ -9,7 +9,8 @@ const BASEMAP = 'https://tiles.openfreemap.org/styles/';
 
 // One fixed scale for the thermometer, whatever the temperature band
 const DIFF = ['#2b4c9b', '#7395c9', '#c3cfe6', '#f6f3ea', '#fecc5c', '#fd8d3c', '#e0301e'];
-const DIFF_DARK = ['#b5d3ff', '#6f9ee8', '#4470b8', '#3f3f3c', '#9a651a', '#e08a22', '#ffb09a'];
+// Night "About average" is a muted neutral, lighter than the basemap so it never reads as missing data (2026-12-25; was #3f3f3c)
+const DIFF_DARK = ['#b5d3ff', '#6f9ee8', '#4470b8', '#6c6b64', '#9a651a', '#e08a22', '#ffb09a'];
 const HEAT_WORDS = ['Coolest', 'Cooler', 'Middle', 'Hotter', 'Hottest'];
 const LEVEL_WORDS = ['Lowest', 'Lower', 'Middle', 'Higher', 'Highest'];
 
@@ -21,7 +22,7 @@ const usd = v => v > 250000 ? 'Over $250,000' : '$' + v.toLocaleString('en-US');
 
 const ACS = 'American Community Survey 2020–2024 5-year estimate.';
 const LAND = 'Share of land in 2019, the year of the heat maps. City of Boston Canopy Change Assessment.';
-// Land-cover colours (GREENS, GREYS) are in data.js. No-data tracts on the grey layers are hatched, so they cannot be
+// Land-cover colours (GREENS, GREYS) are in data.js. No-data tracts are hatched on every layer (since 2026-12-25), so they cannot be
 // read as a grey class.
 const CDC = 'CDC PLACES 2025, a model-based estimate for adults.';
 
@@ -134,7 +135,7 @@ function fillLegend(list, l, dark) {
     return li;
   }) : [];
   list.replaceChildren(...marks, ...rows.map(([colour, text], i) => {
-    const li = el('li'), s = el('span', null, 'swatch' + (l.hatch && i === rows.length - 1 ? ' hatch' : ''));
+    const li = el('li'), s = el('span', null, 'swatch' + (i === rows.length - 1 ? ' hatch' : ''));
     s.style.backgroundColor = colour;
     s.setAttribute('aria-hidden', 'true');
     li.append(s, el('span', text));
@@ -234,6 +235,53 @@ function drawLegend() {
   fillLegend($('legend'), layer, isDark());
   fillLegend($('legend-day'), DAY_LAYER, false);
   fillLegend($('legend-night'), NIGHT_LAYER, true);
+  drawKey();
+}
+
+/* The key on the map (2026-12-25): the classes of what is shown, "Not analyzed or no data" (hatched), the heat-island core outline
+   and the hot-and-vulnerable dots when they are on, and the cooling-space markers. In the day-vs-night view, both sides. Open on
+   larger screens; on phones a small "Key" button opens it. */
+const CORE_WHEN = { uhii: 'whole week', day: 'at 3 p.m.', night: 'at 3 a.m.' };
+function keySection(title, sub, l, dark, core, themed) {
+  const sec = el('div', null, 'mk-sec');
+  if (themed) sec.dataset.theme = dark ? 'dark' : 'light';
+  sec.append(el('p', title, 'mk-title'));
+  if (sub) sec.append(el('p', sub, 'mk-sub'));
+  const ul = el('ul');
+  fillLegend(ul, l, dark);
+  if (core) {
+    const li = el('li', null, 'mark-row'), s = el('span', null, 'mk-line' + (dark ? ' on-dark-map' : ''));
+    s.setAttribute('aria-hidden', 'true');
+    li.append(s, el('span', `Heat-island core, ${CORE_WHEN[core]} (${dark ? 'white' : 'dark'} outline)`));
+    ul.append(li);
+  }
+  if (view === 'layers' && $('hotvuln').checked) {
+    const li = el('li', null, 'mark-row'), s = el('span', null, 'swatch dots');
+    s.setAttribute('aria-hidden', 'true');
+    li.append(s, el('span', 'Hot tract with high vulnerability (dots)'));
+    ul.append(li);
+  }
+  sec.append(ul);
+  return sec;
+}
+function drawKey() {
+  const body = $('map-key-body');
+  if (!body) return;
+  const chosen = document.querySelector('input[name=core]:checked')?.value || 'none';
+  if (view === 'swipe') {
+    body.replaceChildren(keySection('Day: ' + DAY_LAYER.legend, 'Left of the divider', DAY_LAYER, false, 'day', true),
+      keySection('Night: ' + NIGHT_LAYER.legend, 'Right of the divider', NIGHT_LAYER, true, 'night', true));
+  } else {
+    const sub = layer === THERMO && thermo.band ? `${thermo.measure}, ${bandText(thermo.band)} at Logan` : '';
+    body.replaceChildren(keySection(layer.legend, sub, layer, isDark(), chosen === 'none' ? null : chosen, false));
+  }
+}
+function initKey() {
+  const btn = $('map-key-btn'), box = $('map-key');
+  const set = open => { btn.setAttribute('aria-expanded', String(open)); box.classList.toggle('open', open); };
+  set(!matchMedia('(max-width: 820px)').matches);
+  btn.addEventListener('click', () => set(btn.getAttribute('aria-expanded') !== 'true'));
+  box.addEventListener('keydown', e => { if (e.key === 'Escape' && matchMedia('(max-width: 820px)').matches) { set(false); btn.focus(); } });
 }
 
 function buildSelect() {
@@ -255,11 +303,13 @@ const fillColour = (l, dark) => l === THERMO
   ['any', ['!', ['get', 'analysis_tract']], ['==', ['get', prop(l)], null]], dark ? GREY_DARK : GREY,
   ['step', ['to-number', ['get', prop(l)]], ramp(l, dark)[0], ...l.breaks.flatMap((b, i) => [b, ramp(l, dark)[i + 1]])]];
 
-// Hatch the tracts with no value (or not analysed) when the layer asks for it
+// Hatch the tracts with no value (or not analysed), on every layer (2026-12-25; was the grey layers only), so they never look
+// like a class of the scale; on the thermometer, the tracts with a value are those in the chosen band's rows
 function setHatch(m) {
-  const l = layerOn(m), on = !!l.hatch;
-  m.map.setLayoutProperty('nodata-hatch', 'visibility', on ? 'visible' : 'none');
-  if (on) m.map.setFilter('nodata-hatch', ['any', ['!', ['get', 'analysis_tract']], ['==', ['get', prop(l)], null]]);
+  const l = layerOn(m);
+  m.map.setLayoutProperty('nodata-hatch', 'visibility', 'visible');
+  m.map.setFilter('nodata-hatch', l === THERMO ? ['!', ['in', ['get', 'GEOID'], ['literal', [...thermo.rows.keys()]]]]
+    : ['any', ['!', ['get', 'analysis_tract']], ['==', ['get', prop(l)], null]]);
 }
 
 const readyMaps = () => Object.values(maps).filter(m => m && m.ready);
@@ -297,6 +347,7 @@ function applyOverlays() {
     }
     m.map.setLayoutProperty('hotvuln', 'visibility', $('hotvuln').checked && view === 'layers' ? 'visible' : 'none');
   }
+  drawKey();
 }
 
 /* ---------- Look up your area ---------- */
@@ -492,7 +543,7 @@ function dotPattern() {
   return g.getImageData(0, 0, s, s);
 }
 
-// Diagonal hatching for tracts with no value on the grey layers
+// Diagonal hatching for tracts with no value or not analyzed (every layer)
 function hatchPattern(dark) {
   const s = 16, c = document.createElement('canvas');
   c.width = c.height = s;
@@ -534,6 +585,7 @@ async function start() {
   }));
   document.querySelectorAll('input[name=core]').forEach(i => i.addEventListener('change', applyOverlays));
   $('hotvuln').addEventListener('change', applyOverlays);
+  initKey();
 
   try {
     [tracts, cores.uhii, cores.night, cores.day] = await Promise.all([
@@ -712,7 +764,7 @@ const shiftBusy = () => waiting || !!window.nightBusy?.();
 // The sidebar's blocks slide to their new place when text above them changes length.
 const PARTS = {
   readouts: ['#thermometer', '#therm-temp', '#therm-kind', '#therm-band', '#therm-days', '#city-label', '#city-num',
-    '#city-below', '#city-few', '#city-day', '#city-night', '#legend-title', '#legend', '#layer-note', '#day-note', '#sticky'],
+    '#city-below', '#city-few', '#city-day', '#city-night', '#legend-title', '#legend', '#layer-note', '#day-note', '#sticky', '#map-key-body'],
   blocks: ['.controls > *', '.therm > *', '.therm-read > *', '.city > *', '.legend > *']
 };
 async function toNight(want, apply) {

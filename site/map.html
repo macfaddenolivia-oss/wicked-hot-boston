@@ -25,7 +25,7 @@
 <link rel="preload" href="assets/night/moon.webp" as="image" type="image/webp">
 <link rel="preload" href="assets/night/sun.webp" as="image" type="image/webp">
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=2026-12-25c">
+<link rel="stylesheet" href="css/style.css?v=2026-12-25d">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -180,6 +180,10 @@
       </div>
       <div id="handle" role="slider" tabindex="0" aria-label="Divider between day and night" aria-valuemin="2" aria-valuemax="98"><span aria-hidden="true">↔</span></div>
       <div id="tip" hidden></div>
+      <div class="map-key" id="map-key">
+        <button type="button" class="map-key-btn" id="map-key-btn" aria-expanded="true" aria-controls="map-key-body">Key<svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg></button>
+        <div class="map-key-body" id="map-key-body" role="group" aria-label="Map key"></div>
+      </div>
       <p id="map-message" class="map-message" role="status">Loading map…</p>
     </div>
     <section id="area" class="area" aria-label="Your area" hidden>
@@ -254,12 +258,12 @@
 <noscript><p class="noscript">This map needs JavaScript.</p></noscript>
 <script defer src="assets/maplibre/maplibre-gl.js"
   integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"></script>
-<script defer src="js/data.js?v=2026-12-25c"></script>
-<script defer src="js/info.js?v=2026-12-25c"></script>
-<script defer src="js/map.js?v=2026-12-25c"></script>
-<script defer src="js/visual.js?v=2026-12-25c"></script>
-<script defer src="js/night.js?v=2026-12-25c"></script>
-<script defer src="js/nav.js?v=2026-12-25c"></script>
-<script defer src="js/tour.js?v=2026-12-25c"></script>
+<script defer src="js/data.js?v=2026-12-25d"></script>
+<script defer src="js/info.js?v=2026-12-25d"></script>
+<script defer src="js/map.js?v=2026-12-25d"></script>
+<script defer src="js/visual.js?v=2026-12-25d"></script>
+<script defer src="js/night.js?v=2026-12-25d"></script>
+<script defer src="js/nav.js?v=2026-12-25d"></script>
+<script defer src="js/tour.js?v=2026-12-25d"></script>
 </body>
 </html>

@@ -9,8 +9,11 @@ const BASEMAP = 'https://tiles.openfreemap.org/styles/';
 
 // One fixed scale for the thermometer, whatever the temperature band
 const DIFF = ['#2b4c9b', '#7395c9', '#c3cfe6', '#f6f3ea', '#fecc5c', '#fd8d3c', '#e0301e'];
-// Night "About average" is a muted neutral, lighter than the basemap so it never reads as missing data (2026-12-25; was #3f3f3c)
-const DIFF_DARK = ['#b5d3ff', '#6f9ee8', '#4470b8', '#6c6b64', '#9a651a', '#e08a22', '#ffb09a'];
+// Night "About average" is a muted neutral, lighter than the basemap so it never reads as missing data (2026-12-25; was #3f3f3c).
+// Hottest night class: a bright golden orange, the lightest and most vivid warm color on the dark map, so the warm side reads
+// amber → orange → glowing gold (2026-12-25; was #ffb09a, which read as pink). Its lightness step from #e08a22 keeps the two
+// apart under deuteranopia and protanopia, where an orange-red would not be.
+const DIFF_DARK = ['#b5d3ff', '#6f9ee8', '#4470b8', '#6c6b64', '#9a651a', '#e08a22', '#ffcc33'];
 const HEAT_WORDS = ['Coolest', 'Cooler', 'Middle', 'Hotter', 'Hottest'];
 const LEVEL_WORDS = ['Lowest', 'Lower', 'Middle', 'Higher', 'Highest'];
 

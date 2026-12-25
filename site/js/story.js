@@ -123,7 +123,26 @@
       attributionControl: { compact: true }, fadeDuration: calm() ? 0 : 300 });
     map._sm = { front: 'a', layer: first, dark };
     await new Promise(r => map.once('style.load', r));
+    // Not analyzed or no data: hatched, as on the map page (2026-12-25)
+    map.addImage('hatch', hatchPattern(dark), { pixelRatio: 2 });
+    map.addLayer({ id: 'nodata-hatch', type: 'fill', source: 'tracts', filter: noData(first),
+      paint: { 'fill-pattern': 'hatch', 'fill-opacity': HATCH_O, 'fill-opacity-transition': { duration: fade, delay: 0 } } }, 'tract-line');
     return map;
+  }
+
+  // Diagonal hatching for tracts with no value or not analyzed: the same pattern as hatchPattern() in js/map.js
+  const HATCH_O = 0.55;
+  const noData = id => ['any', ['!', ['get', 'analysis_tract']], ['==', ['get', id], null]];
+  function hatchPattern(dark) {
+    const s = 16, c = document.createElement('canvas');
+    c.width = c.height = s;
+    const g = c.getContext('2d');
+    g.strokeStyle = dark ? '#c9ccd0' : '#3a3f46';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    for (const o of [-s, 0, s]) { g.moveTo(o, s); g.lineTo(o + s, 0); }
+    g.stroke();
+    return g.getImageData(0, 0, s, s);
   }
 
   // Show a layer on one map. A new layer fades in over the old one; null hides the tracts.
@@ -139,6 +158,8 @@
       map.setPaintProperty('fill-' + st.front, 'fill-opacity', layer ? opacity : 0);
     }
     map.setPaintProperty('tract-line', 'line-opacity', layer ? 1 : 0);
+    if (layer) map.setFilter('nodata-hatch', noData(layer));
+    map.setPaintProperty('nodata-hatch', 'fill-opacity', layer ? HATCH_O * opacity : 0);
   }
 
   function legend(step) {
@@ -149,7 +170,7 @@
     if (!l) { $('sm-desc').textContent = 'Map of Boston, with no data shown.'; return; }
     const ramp = rampOf(l, dark);
     const rows = classLabels(l).map((t, i) => `<li><span class="swatch" style="background:${ramp[i]}"></span>${t}</li>`);
-    rows.push(`<li><span class="swatch" style="background:${dark ? GREY_DARK : GREY}"></span>Not analyzed or no data</li>`);
+    rows.push(`<li><span class="swatch hatch" style="background-color:${dark ? GREY_DARK : GREY}"></span>Not analyzed or no data</li>`);
     let html = `<p class="lg-title">${l.legend}</p><ul>${rows.join('')}</ul><p class="lg-note">${l.note}</p>`;
     if (s.cores) html += `<p class="lg-title">Heat-island cores</p><ul><li><span class="line-key dash"></span>At 3 p.m.</li><li><span class="line-key solid"></span>At 3 a.m.</li></ul>`;
     box.innerHTML = html;

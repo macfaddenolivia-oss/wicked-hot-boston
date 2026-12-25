@@ -7,7 +7,7 @@ cooling spaces. It was made for the BARI Insight-to-Impact Summit (April 9, 2027
 environmental epidemiology, Northeastern University. The site shows citywide associations only. It must not be used to
 target neighborhoods or people for policing or enforcement.
 
-**Live site:** <https://macfaddenolivia-oss.github.io/wicked-hot-boston/>
+**Live site:** <https://wickedhot.org/>
 
 ## Contents
 
@@ -50,4 +50,4 @@ D3 (ISC, `site/assets/d3/LICENSE.txt`), and Archivo Black and Inter (SIL Open Fo
 
 ## Contact
 
-Olivia Macfadden, Northeastern University. See the [Contact section](https://macfaddenolivia-oss.github.io/wicked-hot-boston/how-this-was-made.html#h-contact) of the site.
+Olivia Macfadden, Northeastern University. See the [Contact section](https://wickedhot.org/how-this-was-made.html#h-contact) of the site.

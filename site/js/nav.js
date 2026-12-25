@@ -156,3 +156,27 @@
   addEventListener('resize', fit);
 })();
 
+
+/* Section links that land while the page is still filling in (2026-12-25). On pages with section links (the contents bar on
+   Methods, Main findings and the Full report; the FAQ), charts, tables and numbers are added above a linked section after the
+   browser has started scrolling to it, so it stopped short (about 1,200 px on phones). While the page keeps growing, for up to
+   5 s after the address's section is known, scroll to it again, instantly; scrollIntoView keeps the header and contents-bar
+   offsets (scroll-padding-top, scroll-margin-top). Stops at the reader's first scroll, tap, click or key. */
+(() => {
+  if (!document.querySelector('main > .toc-bar, main .faq-group')) return;
+  let el = null, stop = 0, ro = null, t = 0;
+  const end = () => { stop = 0; ro?.disconnect(); ro = null; };
+  const go = () => { if (el && performance.now() < stop) el.scrollIntoView({ block: 'start', behavior: 'instant' }); else end(); };
+  const settle = () => {
+    const id = location.hash && decodeURIComponent(location.hash.slice(1));
+    el = id ? document.getElementById(id) : null;
+    if (!el) return end();
+    stop = performance.now() + 5000;
+    if (!ro) { ro = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(go, 60); }); ro.observe(document.body); }
+    go();
+  };
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(ev => addEventListener(ev, end, { passive: true, capture: true }));
+  addEventListener('load', settle, { once: true });
+  addEventListener('hashchange', () => { el = null; end(); });
+  if (document.readyState === 'complete') settle(); else document.addEventListener('DOMContentLoaded', settle, { once: true });
+})();

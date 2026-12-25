@@ -702,14 +702,59 @@ html:not([data-theme="dark"]) .on-dark, [data-theme="dark"] .on-light { display:
 .report .page-cite { max-width: none; font-size: .85rem; }
 /* Long live URLs in cite lines wrap on small phones */
 .page-cite, .cite p { overflow-wrap: anywhere; }
-/* 404 page */
-.notfound { padding-top: 3rem; padding-bottom: 1rem; }
-.notfound h1 { margin-bottom: .4rem; }
-.notfound .lead { font-size: 1.15rem; }
+/* 404 page: "This page melted" (2026-12-25). The skyline droops and drips (inline SVG, decorative); a puddle spreads at its
+   foot. Gentle and slow; still, in a drooped pose, under reduced motion. Colors: the logo's heat colors, the dark logo's at Night
+   (the page's small Day / Night switch, js/notfound.js). Buttons: the site's dark pill, then outlined pills. */
+.notfound { position: relative; max-width: 40rem; margin: 0 auto; padding-top: 2.5rem; padding-bottom: 1.5rem; text-align: center; }
+.notfound h1 { margin: .4rem 0 .6rem; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.1; text-wrap: balance; }
+.notfound .lead { max-width: 32rem; margin: 0 auto; font-size: 1.15rem; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; }
+.nf-emoji { display: inline-block; }
+.nf-mode { position: absolute; top: .5rem; right: 0; }
+.nf-mode button { font-size: .78rem; padding: .2rem .7rem; }
+.nf-art { margin: 1.5rem auto 0; width: min(100%, 26rem); }
+.nf-sky { display: block; width: 100%; height: auto; overflow: visible; }
+.nf-sky .c1 { fill: #FED976; stop-color: #FED976; } .nf-sky .c2 { fill: #FEB24C; stop-color: #FEB24C; }
+.nf-sky .c3 { fill: #FD8D3C; stop-color: #FD8D3C; } .nf-sky .c4 { fill: #E8512A; stop-color: #E8512A; }
+.nf-sky .c5 { fill: #C8341F; stop-color: #C8341F; }
+[data-theme="dark"] .nf-sky .c1 { fill: #FFE08A; stop-color: #FFE08A; } [data-theme="dark"] .nf-sky .c2 { fill: #FFC266; stop-color: #FFC266; }
+[data-theme="dark"] .nf-sky .c3 { fill: #FFA552; stop-color: #FFA552; } [data-theme="dark"] .nf-sky .c4 { fill: #FF7A59; stop-color: #FF7A59; }
+[data-theme="dark"] .nf-sky .c5 { fill: #FF6B4A; stop-color: #FF6B4A; }
+/* Caps: the next hotter color melting down each building (k = cap color), drips slowly stretching; a few drops fall into the puddle */
+.nf-sky .k1 { fill: #FEB24C; } .nf-sky .k2 { fill: #FD8D3C; } .nf-sky .k3 { fill: #E8512A; } .nf-sky .k4 { fill: #C8341F; } .nf-sky .k5 { fill: #9E2614; }
+[data-theme="dark"] .nf-sky .k1 { fill: #FFC266; } [data-theme="dark"] .nf-sky .k2 { fill: #FFA552; } [data-theme="dark"] .nf-sky .k3 { fill: #FF7A59; }
+[data-theme="dark"] .nf-sky .k4 { fill: #FF6B4A; } [data-theme="dark"] .nf-sky .k5 { fill: #E2523C; }
+.nf-bld, .nf-cap, .nf-drop, .nf-puddle { transform-box: fill-box; }
+.nf-bld { transform-origin: 50% 100%; animation: nf-sag 7s ease-in-out var(--d, 0s) infinite alternate; }
+.nf-cap { transform-origin: 50% 0; animation: nf-ooze 7s ease-in-out var(--cd, 0s) infinite alternate; }
+.nf-drop { opacity: 0; animation: nf-fall 4.5s ease-in var(--fd, 0s) infinite; }
+.nf-puddle { transform-origin: 50% 50%; animation: nf-pool 7s ease-in-out infinite alternate; opacity: .85; }
+@keyframes nf-sag { from { transform: none; } to { transform: scaleY(var(--s, .9)) skewX(var(--k, 0deg)); } }
+@keyframes nf-ooze { from { transform: scaleY(.7); } to { transform: scaleY(1.15); } }
+@keyframes nf-fall { 0%, 20% { transform: none; opacity: 0; } 30% { opacity: 1; } 75% { transform: translateY(var(--fall, 20px)) scale(.9, 1.15); opacity: 1; }
+  85%, 100% { transform: translateY(var(--fall, 20px)) scale(1.6, .3); opacity: 0; } }
+@keyframes nf-pool { from { transform: scaleX(.9); } to { transform: scaleX(1.03); } }
 .notfound.article ul.nf-links li { margin: 0; }
-.notfound ul.nf-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.2rem; }
-.notfound ul.nf-links a { display: inline-block; padding: .45rem .9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); text-decoration: none; }
-.notfound ul.nf-links a:hover, .notfound ul.nf-links a:focus-visible { border-color: var(--link); }
+.notfound ul.nf-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; margin: 1.8rem 0 0; }
+main .nf-btn { display: inline-flex; align-items: center; gap: .5rem; min-height: 46px; box-sizing: border-box; padding: .65rem 1.3rem;
+  border: 1.5px solid var(--edge); border-radius: 999px; background: var(--panel); color: var(--ink); font-weight: 600; text-decoration: none; }
+.nf-btn .ico { width: 1.15em; height: 1.15em; margin: 0; flex: none; color: inherit; }
+.nf-btn:hover { border-color: var(--ink); }
+.nf-btn.primary { background: var(--ink); border-color: var(--ink); color: var(--page); }
+.nf-btn.primary:hover { background: var(--ink-2); border-color: var(--ink-2); }
+.nf-btn:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .nf-btn { transition: border-color .15s, background-color .15s, transform .15s; } .nf-btn:hover { transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) {
+  .nf-bld { animation: none; transform: scaleY(var(--s, .9)) skewX(var(--k, 0deg)); }
+  .nf-cap { animation: none; transform: none; }
+  .nf-drop { animation: none; opacity: 0; }
+  .nf-puddle { animation: none; }
+}
+@media (max-width: 520px) {
+  .notfound { padding-top: 3rem; }
+  .notfound ul.nf-links { flex-direction: column; align-items: center; }
+  .notfound.article ul.nf-links li { width: min(100%, 17rem); }
+  main .nf-btn { width: 100%; justify-content: center; }
+}
 .downloads dt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9rem; }
 /* The "How to cite" box on Methods (in-text citation links, a.cite, are plain links) */
 div.cite { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .8rem 1rem; }

@@ -1519,3 +1519,26 @@ main a:hover { text-decoration-thickness: 2px; }
 }
 .ex-card:hover { box-shadow: var(--shadow-2); border-color: var(--edge); }
 .article .ex-card h2 { font-size: 1.4rem; margin-bottom: .4rem; }
+
+/* ---------- Phone readability (2026-12-25) ----------
+   Story: on phones the map's place labels ran through the intro and showed faintly through the cards. Every Story text block is
+   now on a solid panel (the intro's title and lead in div.sm-intro, white with the card border and shadow), and the intro has no
+   fade, so the map stays visible around the panels.
+   Contents bars (Main findings, Methods, Full report): on phones the sections wrap onto several lines instead of scrolling
+   sideways, and the report's Day / Night switch has its own line, right-aligned above them. */
+@media (max-width: 820px) {
+  .sm-hero { background: none; }
+  .sm-intro { margin: 0 0 1rem; padding: 1rem 1.1rem 1.1rem; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius, 10px); box-shadow: var(--shadow-1); }
+  .sm-intro h1 { margin: 0 0 .75rem; }
+  .sm-intro .lead { margin: 0; }
+  .sm-when, .sm-card, .sm-end-in { background: var(--panel); }
+  .sm-hero .use { background: color-mix(in srgb, var(--callout-use) 6%, var(--panel)); }
+
+  .toc-bar { flex-direction: column; align-items: stretch; gap: .3rem; }
+  .toc-bar .report-tools { order: -1; align-self: flex-end; }
+  .toc-nav { overflow: visible; }
+  .toc-nav > ul { flex-wrap: wrap; width: auto; gap: 0 1.1rem; padding: .1rem 0; }
+  .toc-nav > ul > li { flex: none; max-width: 100%; }
+  .toc-bar a { padding: .35rem 0; white-space: normal; }
+}

@@ -1,4 +1,4 @@
-/* Contents bar, shared by Main findings and the Full report (div.toc-bar > nav.toc-nav; styles under "Contents bar" in
+/* Contents bar, shared by Main takeaways and the Full report (div.toc-bar > nav.toc-nav; styles under "Contents bar" in
    css/style.css). Markup: ul > li > a for each numbered section, with an optional ul.toc-sub > li > a for its subsections
    (shown by CSS as a dropdown on hover or keyboard focus).
    - Marks the section in view, and the subsection in view within it, with aria-current (li.open on the section).

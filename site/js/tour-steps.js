@@ -29,13 +29,13 @@ window.TOUR_STEPS = [
   // Story: the 3 a.m. card, "3 a.m.: the heat lingers" (the page turns dark as it scrolls in)
   { page: 'story.html', set: { story: 'night' }, highlight: '.sm-card[data-step="night"]' },
 
-  // Main findings 1.1: the main result, aggravated assault per +5 °F, and "1 in 18" (the temperature curve is just below)
+  // Main takeaways 1.1: the main result, aggravated assault per +5 °F, and "1 in 18" (the temperature curve is just below)
   { page: 'main-findings.html', highlight: ['#f-assault .f-text', '#v-assault'] },
 
-  // Charts by incident type: switched to Night, the night vs daytime result (Main findings 2.2), aggravated assault
+  // Charts by incident type: switched to Night, the night vs daytime result (Main takeaways 2.2), aggravated assault
   { page: 'heat-and-violence.html', set: { type: 'Aggravated assault', view: 'night' }, highlight: 'section[aria-labelledby="h-timing"]' },
 
-  // Main findings 3.3: "Who bears the extra incidents?"
+  // Main takeaways 3.3: "Who bears the extra incidents?"
   { page: 'main-findings.html', highlight: '#f-extra' },
 
   // Map: the heat-zone layer (use 'uhii_mean' for the heat-island index instead)
@@ -50,10 +50,10 @@ window.TOUR_STEPS = [
   // Map: the thermometer switched to Night minimum, a hot night (72 °F low)
   { page: 'map.html', set: { measure: 'Night minimum', temp: 72 }, scroll: '.map-layout', highlight: ['.therm', '.city'] },
 
-  // Main findings 4.2: the tree canopy card
+  // Main takeaways 4.2: the tree canopy card
   { page: 'main-findings.html', highlight: '#f-canopy' },
 
-  // For policymakers: "Takeaways at a glance"
+  // For policymakers: "Actions at a glance"
   { page: 'policymakers.html', highlight: '#takeaways' },
 
   // Methods and data: the study design, "How days are compared"

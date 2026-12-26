@@ -1,4 +1,4 @@
-/* "Main findings": fills the numbers and draws the small visuals. Values come from data/ only;
+/* "Main takeaways": fills the numbers and draws the small visuals. Values come from data/ only;
    the only arithmetic is a relative risk shown as a percentage change, as in data.js.
    Three larger charts are the ones on Charts by incident type, from js/results.js: the temperature curve (1.1), the change
    per +5 °F for every type (1.2) and the extra incidents by poverty fifth (3.3), all for aggravated assault, all day. */

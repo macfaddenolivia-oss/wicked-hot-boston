@@ -99,7 +99,7 @@ const show = (l, p) => value(l, p) == null ? 'No data' : l.fmt(value(l, p));
 // GEOID 25025XXXXYY -> census tract number XXXX.YY
 const tractName = g => 'Tract ' + Number(g.slice(5, 9)) + (g.slice(9) === '00' ? '' : '.' + g.slice(9));
 
-// The layer shown first: heat zones, or the one named in the address (map.html?layer=pct_canopy), as linked from Main findings
+// The layer shown first: heat zones, or the one named in the address (map.html?layer=pct_canopy), as linked from Main takeaways
 let layer = byId[new URLSearchParams(location.search).get('layer')] || byId.heat_zone;
 let tracts, map, selected = null, ready = false;
 let view = 'layers';                          // layers, swipe or thermometer

@@ -1621,3 +1621,13 @@ main a:hover { text-decoration-thickness: 2px; }
   .map-key:not(.open) { width: auto; }
   .map-key-body { max-height: min(46vh, 320px); }
 }
+
+/* Policy brief download (For policymakers, near the top): the site's dark pill button */
+.brief-dl { margin: 1.25rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.brief-dl .button { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; box-sizing: border-box; padding: .65rem 1.3rem;
+  background: var(--ink); color: var(--page); font-weight: 600; font-size: 1rem; border-radius: 999px; text-decoration: none; box-shadow: none; }
+.brief-dl .button:hover { background: var(--ink-2); }
+.brief-dl .button:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.brief-dl .button .ico, main .brief-dl .button .ico { color: inherit; opacity: 1; width: 1.15em; height: 1.15em; margin: 0; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.brief-size { color: var(--ink-2); font-size: .9rem; }
+@media (max-width: 520px) { .brief-dl .button { width: 100%; justify-content: center; } }

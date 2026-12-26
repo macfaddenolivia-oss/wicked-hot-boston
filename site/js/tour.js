@@ -130,7 +130,7 @@
     if (!r) return null;
     const pad = 28, max = document.documentElement.scrollHeight - innerHeight;
     // bars that stay at the top of the window as the page scrolls (the switch on Charts by incident type, the contents bar on
-    // Main findings) cover part of it
+    // Main takeaways) cover part of it
     const bar = [...document.querySelectorAll('.site-header, main > .switch, main > .toc-bar')]
       .filter(e => /sticky|fixed/.test(getComputedStyle(e).position)).reduce((h, e) => h + e.offsetHeight, 0);
     const room = innerHeight - bar;

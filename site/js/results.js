@@ -1,5 +1,5 @@
 /* Charts by incident type (heat-and-violence.html). Loading and number formats are in data.js.
-   Main findings (js/findings.js) and the story (js/story.js) also load this file to reuse some of its charts. */
+   Main takeaways (js/findings.js) and the story (js/story.js) also load this file to reuse some of its charts. */
 'use strict';
 
 const C = { teal: ALL, orange: DAY, blue: NIGHT, violet: 'var(--c-violet)' };
@@ -305,7 +305,7 @@ const nightly = series => night() ? series.map(s => ({ ...s, dim: s.label !== 'N
 const allHours = id => { if (night()) $fig(id).append(el('p', 'This chart covers all hours of the day. The data have no night-only version.', 'note')); };
 const PER5 = 'Change in incidents per +5 °F';
 
-// fig and chosen: Main findings draws the same chart in its own figure, with no type highlighted
+// fig and chosen: Main takeaways draws the same chart in its own figure, with no type highlighted
 function drawPer5(fig = $fig('per5'), chosen = state.type) {
   const series = [
     { key: 'Main (linear, lags 0–3)', label: 'All year', colour: C.teal, shape: 0 },
@@ -725,5 +725,5 @@ async function start() {
 }
 
 // Only on Charts by incident type (the page with the incident-type switch, #type). The story (story.html) loads this file
-// to reuse curvePlot and drawSunMoon, and Main findings to reuse curvePlot, drawPer5 and drawExtra.
+// to reuse curvePlot and drawSunMoon, and Main takeaways to reuse curvePlot, drawPer5 and drawExtra.
 if (document.getElementById('type')) start();

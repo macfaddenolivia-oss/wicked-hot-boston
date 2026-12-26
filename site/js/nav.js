@@ -1,6 +1,6 @@
 /* Header menu, on every page (styles under "Header menu" in css/style.css). Trial of 2026-12-23; backup of the earlier menu in
    header_trial_backup_2026-12-23/ in the project root.
-   Menu: Story, Main findings, For policymakers, Explore, Methods and data, Full report, How this was made. The logo links
+   Menu: Story, Main takeaways, For policymakers, Explore, Methods and data, Full report, How this was made. The logo links
    home (accessible name "Wicked Hot: How heat shapes safety in Boston, home", which includes the visible tagline).
    - Explore: a split button. "Explore" is an ordinary link to explore.html; beside it a small arrow button ("Explore menu")
      opens a panel with Charts by incident type and Map.
@@ -158,7 +158,7 @@
 
 
 /* Section links that land while the page is still filling in (2026-12-25). On pages with section links (the contents bar on
-   Methods, Main findings and the Full report; the FAQ), charts, tables and numbers are added above a linked section after the
+   Methods, Main takeaways and the Full report; the FAQ), charts, tables and numbers are added above a linked section after the
    browser has started scrolling to it, so it stopped short (about 1,200 px on phones). While the page keeps growing, for up to
    5 s after the address's section is known, scroll to it again, instantly; scrollIntoView keeps the header and contents-bar
    offsets (scroll-padding-top, scroll-margin-top). Stops at the reader's first scroll, tap, click or key. */

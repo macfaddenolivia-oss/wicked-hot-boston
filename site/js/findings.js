@@ -13,14 +13,18 @@ const NEUTRAL = 'var(--mid)';
 function whiskers(box, rows, dom, ref, fmt) {
   const W = 360, L = rows.some(r => r.label) ? 150 : 22, R = 22, rowH = 30, top = 8, H = top + rows.length * rowH + 22;
   const x = v => L + (v - dom[0]) / (dom[1] - dom[0]) * (W - L - R);
+  const phone = matchMedia('(max-width: 820px)').matches;
   const ticks = [dom[0], ref, dom[1]].filter((t, i, a) => a.indexOf(t) === i);
   let s = `<svg class="mini" viewBox="0 0 ${W} ${H}" aria-hidden="true">`;
   s += `<line class="ref" x1="${x(ref)}" x2="${x(ref)}" y1="${top - 4}" y2="${H - 20}"/>`;
   // The no-change value is labeled "No change" on every chart; at an edge the label is anchored inside the chart
   ticks.forEach(t => {
     const label = t === ref ? 'No change' : fmt(t), half = label.length * 3.1, at = x(t);
-    const anchor = at - half < 0 ? 'start' : at + half > W ? 'end' : 'middle', tx = anchor === 'start' ? Math.max(0, at - 4) : anchor === 'end' ? Math.min(W, at + 4) : at;
-    s += `<text class="tick" x="${tx}" y="${H - 5}" text-anchor="${anchor}">${label}</text>`;
+    let anchor = at - half < 0 ? 'start' : at + half > W ? 'end' : 'middle';
+    // phones (larger label text): the first label moves left where it would touch "No change"
+    if (phone && t !== ref && t < ref && x(ref) - at < 62 && at - half >= 0) anchor = 'close';
+    const tx = anchor === 'close' ? Math.min(at + 3, x(ref) - 46) : anchor === 'start' ? Math.max(0, at - 4) : anchor === 'end' ? Math.min(W, at + 4) : at;
+    s += `<text class="tick" x="${tx}" y="${H - 5}" text-anchor="${anchor === 'close' ? 'end' : anchor}">${label}</text>`;
   });
   rows.forEach((r, i) => {
     const y = top + i * rowH + rowH / 2;

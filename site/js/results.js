@@ -104,6 +104,23 @@ function onResize(plot, draw) {
   }).observe(plot);
 }
 
+// Phones: keeps a chart label inside the chart. One that would run past the right (or left) edge is anchored to that edge instead.
+function keepIn(sel, width) {
+  if (width >= NARROW) return;
+  sel.each(function () {
+    const b = this.getBBox();
+    if (b.x + b.width > width) d3.select(this).attr('x', width - 1).attr('text-anchor', 'end');
+    else if (b.x < 0) d3.select(this).attr('x', 0).attr('text-anchor', 'start');
+  });
+}
+const NARROW = 520;
+// Fewer axis labels where they would touch (phones); never fewer than two, and zero always keeps its label
+function thin(ticks, x, width) {
+  if (width >= NARROW || ticks.length < 3 || x(ticks[1]) - x(ticks[0]) >= 56) return ticks;
+  const step = ticks[1] - ticks[0], fewer = ticks.filter(t => Math.round(t / step) % 2 === 0);
+  return fewer.length > 1 ? fewer : ticks;
+}
+
 function keyboard(svg, move, hide) {
   svg.attr('tabindex', 0).on('keydown', ev => {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
@@ -148,6 +165,7 @@ function dotPlot(fig, { caption, series, rows, extent, axis, rowHead, extra, tes
     // Leave room for the labels on narrow screens; zero always keeps its label
     let ticks = x.ticks(7);
     while (ticks.length > 3 && x(ticks[1]) - x(ticks[0]) < 60) { const step = ticks[1] - ticks[0]; ticks = ticks.filter(t => Math.round(t / step) % 2 === 0); }
+    ticks = thin(ticks, x, width);
     const svg = d3.select(plot).append('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h)
       .attr('role', 'img').attr('aria-label', caption + (anyGray ? '. Gray marks: the interval includes no change' : '') + '. Use the up and down arrow keys to read each row, or open the table below.');
     const bottom = h - m.bottom;
@@ -159,12 +177,12 @@ function dotPlot(fig, { caption, series, rows, extent, axis, rowHead, extra, tes
     grid.append('line').attr('y1', m.top).attr('y2', bottom);
     grid.append('text').attr('y', bottom + 18).attr('text-anchor', 'middle').text(valueHead === 'Change' ? pctTick : t => bound(t, 0) + '%');   // a share axis has no signs
     svg.append('line').attr('class', 'zero').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.top).attr('y2', bottom);
-    svg.append('text').attr('x', (m.left + width - m.right) / 2).attr('y', h - 8).attr('text-anchor', 'middle').text(axis);
+    svg.append('text').attr('x', (m.left + width - m.right) / 2).attr('y', h - 8).attr('text-anchor', 'middle').text(axis).call(keepIn, width);
 
     const g = svg.append('g').style('pointer-events', 'none').selectAll('g').data(rows).join('g').attr('class', r => r.name === chosen ? 'row-sel' : null)
       .attr('transform', (r, i) => `translate(0,${m.top + i * rowH + markH / 2})`);
     g.append('text').attr('class', r => r.name === chosen ? 'name chosen' : 'name').attr('dy', '.35em').text(r => r.name);
-    g.filter(r => r.items.every(e => !e)).append('text').attr('x', x(0) + 8).attr('dy', '.35em').text(none);
+    g.filter(r => r.items.every(e => !e)).append('text').attr('x', x(0) + 8).attr('dy', '.35em').text(none).call(keepIn, width);
     // Fainter marks (types not chosen; the dimmed series in the night view) never go below 3:1 against the panel: style.css
     // gives each colour its own floor (.plot .mk). Estimates whose 95% CI includes no change are gray; the chosen type is
     // shown by a thicker line and a larger, outlined symbol rather than by colour.
@@ -220,18 +238,19 @@ function curvePlot(fig, outcome) {
 
   onResize(plot, width => {
     plot.replaceChildren();
-    const h = 400, m = { top: 46, right: 14, bottom: 48, left: 74 }, bottom = h - m.bottom;
+    const two = width < 400;   // the "few days" label takes two lines on phones
+    const h = 400, m = { top: two ? 62 : 46, right: 14, bottom: 48, left: 74 }, bottom = h - m.bottom;
     const x = d3.scaleLinear(d3.extent(data, d => d.t), [m.left, width - m.right]);
     const y = d3.scaleLinear([d3.min(data, d => d.lo), d3.max(data, d => d.hi)], [bottom, m.top]).nice();
     const svg = d3.select(plot).append('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h)
       .attr('role', 'img').attr('aria-label', caption + '. Days of 90 °F or more are shaded as hot days. From 95 °F the line is dashed and hatched: few days; wide uncertainty. Use the left and right arrow keys to read each temperature, or open the table below.');
     // hot-days shading; in dark mode style.css makes it a faint warm tint, so the curve and its band stay clear on top
     svg.append('rect').attr('class', 'hot-days').attr('x', x(HOT_DAY)).attr('width', x.range()[1] - x(HOT_DAY)).attr('y', m.top).attr('height', bottom - m.top).attr('fill', HEAT[1]).attr('fill-opacity', .35);
-    svg.append('text').attr('x', width - m.right).attr('y', m.top - 9).attr('text-anchor', 'end').attr('class', 'name').text(width < 520 ? 'Hot days' : 'Hot days: 90 °F or more');
+    svg.append('text').attr('x', width - m.right).attr('y', m.top - 9).attr('text-anchor', 'end').attr('class', 'name hot-label').text(width < 520 ? 'Hot days' : 'Hot days: 90 °F or more');
     const grid = svg.append('g').attr('class', 'grid').selectAll('g').data(y.ticks(6)).join('g').attr('transform', t => `translate(0,${y(t)})`);
     grid.append('line').attr('x1', m.left).attr('x2', width - m.right);
     grid.append('text').attr('x', m.left - 8).attr('dy', '.35em').attr('text-anchor', 'end').text(pctTick);
-    svg.append('g').selectAll('text').data(x.ticks(width < 520 ? 5 : 9)).join('text')
+    svg.append('g').selectAll('text').data(x.ticks(width < 520 ? 5 : 9).filter((t, i) => width >= 300 || i % 2 === 0)).join('text')
       .attr('x', x).attr('y', bottom + 18).attr('text-anchor', 'middle').text(t => t + ' °F');
     svg.append('text').attr('x', (m.left + width - m.right) / 2).attr('y', h - 8).attr('text-anchor', 'middle').text('Daily high temperature');
     // From 95 °F there are few days: hatched band and lighter, dashed line. The values are unchanged.
@@ -242,12 +261,18 @@ function curvePlot(fig, outcome) {
     // The band's edges at 3:1 against the panel (a darker fill would hide the curve inside it): style.css .ci-edge
     for (const k of ['lo', 'hi']) svg.append('path').attr('class', 'ci-edge mk c-teal').attr('d', d3.line(d => x(d.t), d => y(d[k]))(sure));
     svg.append('path').attr('fill', 'url(#curve-hatch)').attr('d', area(few));
-    svg.append('text').attr('x', width - m.right).attr('y', 14).attr('text-anchor', 'end').attr('class', 'name').text(`Hatched, ${FEW_DAYS_FROM} °F and above: ${FEW_DAYS_LABEL}`);
+    const fewText = svg.append('text').attr('x', width - m.right).attr('y', 14).attr('text-anchor', 'end').attr('class', 'name');
+    if (two) [`Hatched, ${FEW_DAYS_FROM} °F and above: `, FEW_DAYS_LABEL].forEach((t, i) => fewText.append('tspan').attr('x', width - m.right).attr('dy', i ? 16 : 0).text(t));
+    else fewText.text(`Hatched, ${FEW_DAYS_FROM} °F and above: ${FEW_DAYS_LABEL}`);
     svg.append('line').attr('class', 'zero').attr('x1', m.left).attr('x2', width - m.right).attr('y1', y(0)).attr('y2', y(0));
     const ref = data.find(d => d.ref);
     if (ref) {
       svg.append('line').attr('x1', x(ref.t)).attr('x2', x(ref.t)).attr('y1', m.top).attr('y2', bottom).attr('stroke', 'var(--mid)').attr('stroke-dasharray', '3 4');
-      svg.append('text').attr('x', x(ref.t)).attr('y', m.top - 9).attr('text-anchor', 'middle').text(`${width < 520 ? "vs" : "Compared with"} ${ref.t} °F`);
+      svg.append('text').attr('x', x(ref.t)).attr('y', m.top - 9).attr('text-anchor', 'middle').attr('class', 'vs-label').text(`${width < 520 ? "vs" : "Compared with"} ${ref.t} °F`);
+    }
+    if (width < NARROW) {   // phones: the "vs 61 °F" label moves left if it would touch "Hot days"
+      const hot = svg.select('.hot-label').node(), vs = svg.select('.vs-label').node();
+      if (vs) { const over = vs.getBBox().x + vs.getBBox().width + 10 - hot.getBBox().x; if (over > 0) vs.setAttribute('x', x(ref.t) - over); }
     }
     svg.append('path').attr('fill', 'none').attr('stroke', ALL).attr('stroke-width', 2.5).attr('d', line(sure));
     svg.append('path').attr('class', 'mk c-teal').style('--o', .75).attr('fill', 'none').attr('stroke', ALL).attr('stroke-width', 2).attr('stroke-dasharray', '5 3').attr('d', line(few));
@@ -541,6 +566,7 @@ function drawExtra() {
     const x = d3.scaleLinear(ext, [m.left + 8, width - m.right - 8]).nice();
     let ticks = x.ticks(6);
     while (ticks.length > 3 && x(ticks[1]) - x(ticks[0]) < 60) { const step = ticks[1] - ticks[0]; ticks = ticks.filter(v => Math.round(v / step) % 2 === 0); }
+    ticks = thin(ticks, x, width);
     const svg = d3.select(plot).append('svg').attr('viewBox', `0 0 ${width} ${h}`).attr('height', h)
       .attr('role', 'img').attr('aria-label', caption + '. Gray marks: the interval includes no change. Use the up and down arrow keys to read each row, or open the table below.');
     const bands = svg.append('g').selectAll('rect').data(rows).join('rect').attr('class', 'band')
@@ -549,7 +575,7 @@ function drawExtra() {
     grid.append('line').attr('y1', m.top).attr('y2', bottom);
     grid.append('text').attr('y', bottom + 18).attr('text-anchor', 'middle').text(v => v === 0 ? 'No change' : num2(v).replace(/\.?0+$/, ''));
     svg.append('line').attr('class', 'zero').attr('x1', x(0)).attr('x2', x(0)).attr('y1', m.top).attr('y2', bottom);
-    svg.append('text').attr('x', (m.left + width - m.right) / 2).attr('y', h - 8).attr('text-anchor', 'middle').text(width < 520 ? 'Extra incidents per 10,000 residents' : EXTRA_AXIS);
+    svg.append('text').attr('x', (m.left + width - m.right) / 2).attr('y', h - 8).attr('text-anchor', 'middle').text(width < 520 ? 'Extra incidents per 10,000 residents' : EXTRA_AXIS).call(keepIn, width);
     const g = svg.append('g').style('pointer-events', 'none').selectAll('g').data(rows).join('g')
       .attr('transform', (r, i) => `translate(0,${m.top + i * rowH + rowH / 2})`);
     g.append('text').attr('class', 'name').attr('dy', '.35em').text(r => r.name);
@@ -607,7 +633,8 @@ function showChoices() {
     b.setAttribute('aria-checked', on);
     b.tabIndex = on ? 0 : -1;
   });
-  revealType();
+  const now = document.querySelector('.type-now');
+  if (now) now.textContent = state.type;
   document.querySelectorAll('#view button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === state.view));
   setDark(night());
 }
@@ -617,15 +644,6 @@ function setPageView(v) {
   // Night shows the nightly low in the poverty chart, and night against daytime in the timing chart
   state.pov = night() ? POV.night : POV.all;
   state.timing = 'hours';
-}
-
-// On phones the type buttons are one row that scrolls sideways: keep the chosen one in view (sideways only, never the page)
-function revealType() {
-  const row = document.getElementById('type'), b = row?.querySelector('[aria-checked="true"]');
-  if (!b || row.scrollWidth <= row.clientWidth) return;
-  const r = b.getBoundingClientRect(), box = row.getBoundingClientRect(), pad = 24;
-  if (r.left < box.left + pad) row.scrollLeft += r.left - box.left - pad;
-  else if (r.right > box.right - pad) row.scrollLeft += r.right - box.right + pad;
 }
 
 // The incident-type radio group: one button per outcome, in TYPE_GROUPS. Click, or arrow keys / Home / End to move and choose.
@@ -665,12 +683,36 @@ function typeButtons(type, choose) {
   });
 }
 
+// Phones (820 px and narrower; 2026-12-30): a button naming the chosen type opens the same radio buttons in a panel below the bar,
+// so every type can be seen at once (hidden by CSS on wider screens: .type-btn). A tap on a type, Esc or a tap outside closes it.
+function typeMenu(type) {
+  const bar = type.closest('.switch'), b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'type-btn';
+  b.setAttribute('aria-expanded', 'false');
+  b.setAttribute('aria-controls', 'type');
+  b.innerHTML = '<span class="sr">Type of incident: </span><span class="type-now"></span><svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg>';
+  type.before(b);
+  const open = () => b.getAttribute('aria-expanded') === 'true';
+  const set = (on, back) => {
+    b.setAttribute('aria-expanded', String(on));
+    bar.classList.toggle('type-open', on);
+    if (back) b.focus({ preventScroll: true });
+  };
+  b.addEventListener('click', () => set(!open()));
+  type.addEventListener('click', e => { if (open() && e.target.closest('[role="radio"]')) set(false, true); });
+  bar.addEventListener('keydown', e => { if (e.key === 'Escape' && open()) { e.stopPropagation(); set(false, true); } });
+  bar.addEventListener('focusout', e => { if (open() && e.relatedTarget && !bar.contains(e.relatedTarget)) set(false); });
+  document.addEventListener('pointerdown', e => { if (open() && !bar.contains(e.target)) set(false); });
+}
+
 function startSwitch() {
   const q = new URLSearchParams(location.search), type = document.getElementById('type'), said = document.getElementById('switch-status');
   // Links from before the gunfire outcomes (?type=shootings) open on All gunfire
   const asked = q.get('type') === 'shootings' ? 'all-gunfire' : q.get('type');
   state.type = OUTCOMES.find(o => slug(o) === asked) || OUTCOMES[0];
   if (q.get('view') === 'night') setPageView('night');
+  typeMenu(type);
   typeButtons(type, o => {
     if (o === state.type) return;
     state.type = o;
@@ -681,7 +723,6 @@ function startSwitch() {
   });
   showChoices();
   if (asked !== q.get('type')) saveURL();
-  addEventListener('resize', revealType);
   document.querySelectorAll('#view button').forEach(b => b.addEventListener('click', () => {
     const apply = () => {
       setPageView(b.dataset.view);

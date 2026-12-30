@@ -243,7 +243,7 @@ function drawLegend() {
 
 /* The key on the map (2026-12-25): the classes of what is shown, "Not analyzed or no data" (hatched), the heat-island core outline
    and the hot-and-vulnerable dots when they are on, and the cooling-space markers. In the day-vs-night view, both sides. Open on
-   larger screens; on phones a small "Key" button opens it. */
+   larger screens, on the map; on phones (2026-12-30) it sits below the map, always open, so it never covers it. */
 const CORE_WHEN = { uhii: 'whole week', day: 'at 3 p.m.', night: 'at 3 a.m.' };
 function keySection(title, sub, l, dark, core, themed) {
   const sec = el('div', null, 'mk-sec');
@@ -282,9 +282,11 @@ function drawKey() {
 function initKey() {
   const btn = $('map-key-btn'), box = $('map-key');
   const set = open => { btn.setAttribute('aria-expanded', String(open)); box.classList.toggle('open', open); };
-  set(!matchMedia('(max-width: 820px)').matches);
+  const phone = matchMedia('(max-width: 820px)');
+  const place = () => { (phone.matches ? document.querySelector('.map-col') : wrap).append(box); set(true); };
+  place();
+  phone.addEventListener('change', place);
   btn.addEventListener('click', () => set(btn.getAttribute('aria-expanded') !== 'true'));
-  box.addEventListener('keydown', e => { if (e.key === 'Escape' && matchMedia('(max-width: 820px)').matches) { set(false); btn.focus(); } });
 }
 
 function buildSelect() {

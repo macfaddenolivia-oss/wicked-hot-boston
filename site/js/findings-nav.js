@@ -7,6 +7,9 @@
      the tab order: keyboard users reach the same links through the dropdown); it hangs below the bar, so nothing moves.
    - Keeps --toc-h (the bar's height, plus the second row when the target section has one, while the bar is sticky; else 0)
      up to date, so each link lands with its heading below the bar.
+   - Phones and small tablets (820 px and narrower; 2026-12-30): the bar is one sticky row with a "Jump to section" button that
+     also names the section in view and opens the list of sections and subsections (.jump on the bar once this script runs,
+     .jump-open while the list is open). A choice, Esc or a tap outside closes it.
    Scrolling is the browser's own (html { scroll-behavior }, off under reduced motion). No values are computed here. */
 'use strict';
 (() => {
@@ -42,6 +45,30 @@
   }
   const syncRow = () => { for (const c of row.children) c._of.a.hasAttribute('aria-current') ? c.setAttribute('aria-current', 'true') : c.removeAttribute('aria-current'); };
 
+  // phones: the "Jump to section" button (hidden by CSS on wider screens)
+  const jump = document.createElement('button');
+  jump.type = 'button';
+  jump.className = 'toc-btn';
+  jump.setAttribute('aria-expanded', 'false');
+  nav.id = nav.id || 'toc-list';
+  jump.setAttribute('aria-controls', nav.id);
+  jump.innerHTML = '<span class="tb-text"><span class="tb-label">Jump to section</span><span class="tb-now"></span></span>'
+    + '<svg class="caret" viewBox="0 0 10 6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4"/></svg>';
+  bar.prepend(jump);
+  bar.classList.add('jump');
+  const jumpOpen = () => jump.getAttribute('aria-expanded') === 'true';
+  const setJump = (open, focusButton) => {
+    jump.setAttribute('aria-expanded', String(open));
+    bar.classList.toggle('jump-open', open);
+    if (open) nav.scrollTop = Math.max(0, (nav.querySelector('li.open')?.offsetTop || 0) - 16);
+    else if (focusButton) jump.focus({ preventScroll: true });
+  };
+  jump.addEventListener('click', () => setJump(!jumpOpen()));
+  nav.addEventListener('click', e => { if (e.target.closest('a')) setJump(false); });
+  bar.addEventListener('keydown', e => { if (e.key === 'Escape' && jumpOpen()) { e.stopPropagation(); setJump(false, true); } });
+  bar.addEventListener('focusout', e => { if (jumpOpen() && e.relatedTarget && !bar.contains(e.relatedTarget)) setJump(false); });
+  document.addEventListener('pointerdown', e => { if (jumpOpen() && !bar.contains(e.target)) setJump(false); });
+
   let barH = 0;
   const measure = () => {
     barH = sticky() ? bar.offsetHeight + (row.childElementCount ? row.offsetHeight : 0) : 0;
@@ -70,17 +97,10 @@
       on ? s.a.setAttribute('aria-current', 'true') : s.a.removeAttribute('aria-current');
       for (const x of s.subs) x === sub ? x.a.setAttribute('aria-current', 'true') : x.a.removeAttribute('aria-current');
     }
+    jump.querySelector('.tb-now').textContent = sec ? sec.a.textContent : '';
     fillRow(sec && sec.subs.length ? sec : null);
     syncRow();
     if (secChanged) { measure(); setStuck(); }
-    // on phones the sections scroll sideways: keep the marked section in its row (only when the bar is on screen)
-    if (sec && !sticky()) {
-      const b = nav.getBoundingClientRect();
-      if (b.bottom > 0 && b.top < innerHeight) {
-        const r = sec.a.getBoundingClientRect();
-        if (r.left < b.left || r.right > b.right) nav.scrollLeft += r.left - b.left - 16;
-      }
-    }
   }
   const above = (el, line) => el.getBoundingClientRect().top <= line;
   function update() {

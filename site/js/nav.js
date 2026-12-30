@@ -180,3 +180,28 @@
   addEventListener('hashchange', () => { el = null; end(); });
   if (document.readyState === 'complete') settle(); else document.addEventListener('DOMContentLoaded', settle, { once: true });
 })();
+
+/* ---------- Back to top (phones and small tablets, 820 px and narrower; 2026-12-30) ----------
+   A small round button at the bottom right on pages longer than four screens, shown after a screen and a half (hidden on wider
+   screens by CSS: .top-btn). On the Map and the Story it waits until the map has scrolled away, so it never covers a map. */
+(() => {
+  if (!document.querySelector('.site-header')) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'top-btn';
+  b.setAttribute('aria-label', 'Back to top');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>';
+  document.body.append(b);
+  const map = document.querySelector('main .sm, main .map-layout');
+  const set = () => b.classList.toggle('on', scrollY > innerHeight * 1.5 && document.documentElement.scrollHeight > innerHeight * 4
+    && (!map || map.getBoundingClientRect().bottom < innerHeight - 70));
+  b.addEventListener('click', () => {
+    scrollTo({ top: 0 });   // smooth or instant as html { scroll-behavior } says (instant under reduced motion)
+    document.querySelector('.site-header .brand')?.focus({ preventScroll: true });
+  });
+  let queued = false;
+  const soon = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; set(); }); } };
+  addEventListener('scroll', soon, { passive: true });
+  addEventListener('resize', soon);
+  set();
+})();

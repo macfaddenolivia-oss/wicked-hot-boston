@@ -81,7 +81,7 @@ nav a[aria-current] { color: var(--ink); border-color: var(--ink); }
    this was made; the logo links home. Text in the ink
    colour at medium weight; a soft tint on hover. The current page is marked by .cur-pill (soft pill, the default) or .cur-line
    (2px heat-gradient underline), set by CURRENT_STYLE in js/nav.js. Explore is marked current when the page is one of
-   its own (.has-current). Phones (1139 px and narrower): a "Menu" button opens a full-width panel with every page. --hdr is the
+   its own (.has-current). Phones (919 px and narrower): a "Menu" button opens a full-width panel with every page. --hdr is the
    header's height: the switch bar, the contents bars, the map column, the story map and in-page links sit or land below it. */
 html { scroll-padding-top: var(--hdr, 0px); }
 .site-header { position: sticky; top: 0; z-index: 40; background: var(--panel); border-bottom: 1px solid var(--line);
@@ -99,7 +99,7 @@ html { scroll-padding-top: var(--hdr, 0px); }
 .site-header nav a:focus-visible, .nav-drop-btn:focus-visible, .menu-btn:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .nav-drop { position: relative; display: inline-flex; align-items: center; border-radius: 999px; }
 .nav-drop-btn { font: inherit; font-weight: inherit; line-height: 1.3; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-/* Explore: the link and its arrow read as one item, split down the middle */
+/* Explore, and Methods & more: the link and its arrow read as one item, split down the middle */
 .nav-drop-link { padding-right: .3rem; border-radius: 999px 0 0 999px; }
 .nav-drop-link + .nav-drop-btn { align-self: stretch; padding: 0 .6rem 0 .3rem; border-radius: 0 999px 999px 0; min-width: 1.7rem; }
 .caret { width: .62em; height: .4em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
@@ -108,6 +108,7 @@ html { scroll-padding-top: var(--hdr, 0px); }
 .menu-btn { display: none; }
 .nav-menu { display: none; position: absolute; top: 100%; left: 0; z-index: 30; min-width: 14.5rem; margin-top: .45rem; padding: .35rem;
   background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 10px 28px rgb(0 0 0 / .16); }
+.nav-drop:last-child .nav-menu { left: auto; right: 0; }   /* Methods & more, the last item: lined up on the right so it stays on the screen */
 .nav-menu::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: .5rem; } /* bridges the gap for the mouse */
 .nav-drop.open .nav-menu, .nav-drop:not(.ready):is(:hover, :focus-within) .nav-menu { display: block; }
 .site-header .nav-menu a { display: block; padding: .5rem .75rem; border-radius: 6px; }
@@ -116,18 +117,18 @@ html { scroll-padding-top: var(--hdr, 0px); }
 .site-header .nav-menu a[aria-current="page"] { font-weight: 650; background: color-mix(in srgb, var(--link) 12%, transparent); }
 /* Current page: soft pill (default) */
 .cur-pill nav > a[aria-current="page"] { background: color-mix(in srgb, var(--link) 13%, transparent); }
-@media (min-width: 1140px) { .cur-pill .nav-drop.has-current { background: color-mix(in srgb, var(--link) 13%, transparent); } }
+@media (min-width: 920px) { .cur-pill .nav-drop.has-current { background: color-mix(in srgb, var(--link) 13%, transparent); } }
 /* Current page: 2px heat-gradient underline (alternative) */
 .cur-line nav > a[aria-current="page"]::after { content: ""; position: absolute; left: .75rem; right: .75rem; bottom: .1rem; height: 2px;
   border-radius: 2px; background: var(--heat-grad); }
-@media (min-width: 1140px) {
+@media (min-width: 920px) {
   .cur-line .nav-drop.has-current::after { content: ""; position: absolute; left: .75rem; right: .75rem; bottom: .1rem; height: 2px;
     border-radius: 2px; background: var(--heat-grad); pointer-events: none; }
 }
-/* Phones, tablets and small laptops (1139 px and narrower; 2026-12-23, was 820 px, backup menu_breakpoint_backup_2026-12-23/):
-   "Menu" button and a full-width panel. The full menu needs about 1115 px beside the logo without the tagline (1173 px with it),
-   so it is used from 1140 px, a margin of about 25 px. Keep MENU_MAX in js/nav.js the same. */
-@media (max-width: 1139px) {
+/* Phones and tablets (919 px and narrower; 2026-12-30, was 1139 px with seven menu items): "Menu" button and a full-width panel.
+   The full menu (five items) needs about 877 px beside the logo, so it is used from 920 px, which leaves room for a scrollbar
+   and wider system fonts. Keep MENU_MAX in js/nav.js the same. */
+@media (max-width: 919px) {
   .site-header .bar { position: static; gap: 1rem; padding: .5rem 1rem; }
   .site-header { position: sticky; }
   .menu-btn { display: inline-flex; align-items: center; gap: .5rem; margin-left: auto; min-height: 44px; padding: .4rem 1rem;
@@ -676,9 +677,6 @@ html:not([data-theme="dark"]) .on-dark, [data-theme="dark"] .on-light { display:
 /* (Until 2026-12-23 the tagline was hidden at 420 px and below; under both it is no wider than the skyline and wordmark, so it now shows.) */
 /* Very small phones (about 320 px): a narrower Menu button and gap so the button fits (2026-12-23; it stuck out 13 px) */
 @media (max-width: 359px) { .site-header .bar { gap: .6rem; padding-left: .75rem; padding-right: .75rem; } .menu-btn { padding-left: .65rem; padding-right: .65rem; gap: .4rem; } }
-/* 1140 to 1199 px: the full one-line menu fits, but not with the wider logo (needs about 1173 px), so the tagline is hidden.
-   From 421 to 1139 px the Menu button leaves room for it. */
-/* (The tagline was also hidden at 1140–1199 px; on its own row it no longer widens the logo, so it shows there too.) */
 
 .scene .title { font-size: clamp(1.6rem, 3.4vw, 2.2rem); line-height: 1.2; margin: 1.5rem 0 .4rem; }
 
@@ -1635,13 +1633,13 @@ main a:hover { text-decoration-thickness: 2px; }
 
 /* =====================================================================
    Mobile pass (2026-12-30; backup mobile_backup_2026-12-30/ in the project root). Phones and small tablets, 820 px and narrower
-   (the menu: up to 1139 px). Nothing here applies at desktop widths. Layout and sizes only: no wording, numbers or data.
+   (the menu: up to 919 px). Nothing here applies at desktop widths. Layout and sizes only: no wording, numbers or data.
    Remove this block, and the parts of the scripts marked 2026-12-30, to go back.
    ===================================================================== */
 .toc-btn, .type-btn, .top-btn { display: none; }   /* phone controls made by js/findings-nav.js, js/results.js and js/nav.js */
 
 /* Menu: larger rows, the page behind dimmed, the current page marked by a bar as well as the pill */
-@media (max-width: 1139px) {
+@media (max-width: 919px) {
   .site-header .bar { padding-top: .3rem; padding-bottom: .3rem; }
   .brand { min-height: 44px; align-content: center; }
   .site-header nav { padding: .4rem .75rem .9rem; font-size: 1.0625rem; overscroll-behavior: contain;

@@ -1,17 +1,19 @@
 /* Header menu, on every page (styles under "Header menu" in css/style.css). Trial of 2026-12-23; backup of the earlier menu in
    header_trial_backup_2026-12-23/ in the project root.
-   Menu: Story, Main takeaways, For policymakers, Explore, Methods and data, Full report, How this was made. The logo links
+   Menu: Story, Main takeaways, For policymakers, Explore, Methods & more. The logo links
    home (accessible name "Wicked Hot: How heat shapes safety in Boston, home", which includes the visible tagline).
    - Explore: a split button. "Explore" is an ordinary link to explore.html; beside it a small arrow button ("Explore menu")
      opens a panel with Charts by incident type and Map.
-   The Explore panel (desktop):
+   - Methods & more (2026-12-30): built the same way. The label links to methods.html; its panel has Methods and data, Full
+     report, How this was made, and Questions and answers.
+   The two panels (desktop):
    - Mouse: opens on hover over its item and closes a moment after the pointer leaves; a click on the button opens or closes it.
    - Touch: a tap on the button opens or closes it; a tap anywhere else closes it.
    - Keyboard: Enter or Space on the button opens or closes it; Down arrow opens it and moves to the first link; Up and Down
      arrows, Home and End move between the links; Esc closes it and returns to the button; tabbing out closes it.
    The arrow's aria-expanded says whether the panel is open.
-   Up to 1139 px (phones, tablets, small laptops; was 820 px until 2026-12-23): the menu is a "Menu" button (aria-expanded) that opens a full-width panel with every page, the
-   two Explore links indented under the "Explore" link. Opening moves focus to the first link; Esc, a tap outside or tabbing
+   Up to 919 px (phones, tablets; was 1139 px until 2026-12-30, with seven items): the menu is a "Menu" button (aria-expanded) that opens a full-width panel with every page, the
+   links of each panel indented under its label. Opening moves focus to the first link; Esc, a tap outside or tabbing
    out of the panel closes it, and Esc returns focus to the "Menu" button.
    The header is sticky: this script keeps --hdr (its height) and --sw-h (the height of the switch bar on Charts by incident
    type) up to date, which the switch bar, the contents bars and in-page
@@ -38,8 +40,8 @@
   addEventListener('scroll', onScroll, { passive: true });
 
   // The "Menu" button is used up to this width (the full menu does not fit on one line below it); keep in step with the
-  // "Phones, tablets and small laptops" media query in css/style.css
-  const MENU_MAX = 1139;
+  // "Phones and tablets" media query in css/style.css
+  const MENU_MAX = 919;
   const phone = () => matchMedia(`(max-width: ${MENU_MAX}px)`).matches;
 
   /* ---------- Desktop dropdowns ---------- */

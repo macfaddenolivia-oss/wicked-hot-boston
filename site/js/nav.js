@@ -89,7 +89,7 @@
       e.preventDefault();
       all[(to + all.length) % all.length].focus();
     });
-    // Esc closes the panel only (stopPropagation keeps it from also ending the presenter tour)
+    // Esc closes the panel only
     drop.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !d.isOpen()) return;
       e.stopPropagation();

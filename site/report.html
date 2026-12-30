@@ -22,7 +22,7 @@
 <link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/night/moon.webp" as="image" type="image/webp">
 <link rel="preload" href="assets/night/sun.webp" as="image" type="image/webp">
-<link rel="stylesheet" href="css/style.css?v=2026-12-30g">
+<link rel="stylesheet" href="css/style.css?v=2026-12-30h">
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -113,15 +113,15 @@
   <section class="abstract" aria-labelledby="abstract">
     <h2 id="abstract">Abstract</h2>
     <p><strong>Background.</strong> Hot weather has been linked to more violence in many cities, and Boston's heat is not shared equally
-      across neighborhoods. We asked whether warmer days and hot nights are associated with more police-reported violence in Boston,
+      across neighborhoods. We asked whether warmer days and hot <span class="term">nights<button type="button" class="term-btn" data-term="hotnight">?</button></span> are associated with more police-reported violence in Boston,
       and whether the burden differs by neighborhood poverty and tree canopy.</p>
     <p><strong>Methods.</strong> We linked Boston Police incident reports and Shots Fired records (June 2015 to December 2025) to daily
-      temperature at Logan Airport. A time-stratified case-crossover design compared each day with other days of the same weekday in
-      the same month and year, using conditional quasi-Poisson models with lags of 0 to 3 days. Tract-level models
-      (<span data-r="count|landcover||tracts"></span> census tracts) tested differences by poverty and 2019 tree canopy. Neighborhood
+      temperature at Logan Airport. A time-stratified case-crossover <span class="term">design<button type="button" class="term-btn" data-term="design">?</button></span> compared each day with other days of the same weekday in
+      the same month and year, using conditional quasi-Poisson models with lags of 0 to 3 <span class="term">days<button type="button" class="term-btn" data-term="lags">?</button></span>. Tract-level models
+      (<span data-r="count|landcover||tracts"></span> census <span class="term">tracts<button type="button" class="term-btn" data-term="tract">?</button></span>) tested differences by poverty and 2019 tree canopy. Neighborhood
       heat came from the City of Boston's 2019 heat maps.</p>
     <p><strong>Results.</strong> Each 5 °F warmer day was associated with
-      <span data-r="pct|effects|Main (linear, lags 0–3)|Aggravated assault"></span> more aggravated assaults and
+      <span data-r="pct|effects|Main (linear, lags 0–3)|Aggravated assault"></span>&nbsp;<button type="button" class="term-btn" data-term="ci">?</button> more aggravated assaults and
       <span data-r="pct|effects|Main (linear, lags 0–3)|All gunfire"></span> more gunfire incidents. On hot summer nights, the increase
       in aggravated assault was larger at night than during the day. The percentage rise did not differ clearly by poverty. Because
       higher-poverty tracts start from higher rates, a warm day adds more aggravated assaults there:
@@ -130,7 +130,7 @@
       95% CI <span data-n="extraDiff|Aggravated assault|lo"></span> to <span data-n="extraDiff|Aggravated assault|hi"></span>). The heat
       effect was slightly smaller where tree canopy was greater, though not clearly once heat-island intensity, population density and
       poverty were taken into account.</p>
-    <p><strong>Conclusions.</strong> Warmer days are associated with more police-reported violence and gunfire in Boston. On hot nights, aggravated assaults, disorder and shooting victims
+    <p><strong>Conclusions.</strong> Warmer days are associated with more police-reported violence and gunfire in Boston. On hot nights, aggravated assaults, disorder and shooting <span class="term">victims<button type="button" class="term-btn" data-term="gun">?</button></span>
       shift toward the night, though daily totals did not clearly rise for most incident types. For aggravated assault, more of the extra incidents
       occur in the highest-poverty tracts; for other incident types, the difference by poverty was not clear. These are associations in police records, not proof of cause.</p>
     <p class="to-top"><a href="#top">Back to top</a></p>
@@ -230,7 +230,7 @@
       </table>
     </div>
     <p>Within May to September alone the estimates are smaller, and <span data-n="effects|Warm season only (May–Sep)|Aggravated assault;Simple assault;Robbery;All gunfire;Shooting victims|noChange"></span> of their intervals include no change. About 1 in <span data-n="attributable|Aggravated assault|total|oneIn"></span> aggravated
-      assaults, <span data-n="attributable|Aggravated assault|total"></span>, is attributable to days warmer than 61 °F.</p>
+      assaults, <span data-n="attributable|Aggravated assault|total"></span>, is <span class="term">attributable<button type="button" class="term-btn" data-term="attr">?</button></span> to days warmer than 61 °F.</p>
 
     <!-- Very hot and warm days: numbers from threshold_days.csv, filled by fillCooling() in js/data.js -->
     <p>Some theories predict that aggression falls at very high temperatures, as people try to escape the heat (<a class="cite" href="https://doi.org/10.1016/S0065-2601(00)80004-0" target="_blank" rel="noopener">Anderson et al., 2000<span class="sr"> (opens in a new tab)</span></a>). Field studies more often find a steady rise, and an apparent drop can reflect time of day rather than heat (<a class="cite" href="https://doi.org/10.1037/0022-3514.89.1.62" target="_blank" rel="noopener">Bushman et al., 2005<span class="sr"> (opens in a new tab)</span></a>). For most incident types, including aggravated assault, very hot days (90 °F or more) and warm days (80 °F or more) did not clearly add incidents beyond other summer days. The exceptions were robbery on very hot days (<span data-c="threshold|Robbery|90|est"></span>, 95% CI <span data-c="threshold|Robbery|90|lo"></span> to <span data-c="threshold|Robbery|90|hi"></span>) and simple assault on warm days (<span data-c="threshold|Simple assault|80|est"></span>, 95% CI <span data-c="threshold|Simple assault|80|lo"></span> to <span data-c="threshold|Simple assault|80|hi"></span>).</p>
@@ -249,7 +249,7 @@
       cover). Renting, living alone and having no car are most common in the hottest zone. Density did not explain the heat–violence
       association.</p>
     <p>The percentage rise on warm days did not differ clearly between heat islands and elsewhere: for aggravated assault, the ratio of
-      the effect per 5 °F warmer inside the heat-island cores to the effect outside them was
+      the effect per 5 °F warmer inside the heat-island <span class="term">cores<button type="button" class="term-btn" data-term="core">?</button></span> to the effect outside them was
       <span data-r="ratio|islands|In core vs outside core|Per +5 °F, all year|Aggravated assault"></span>
       (p = <span data-r="p|islands|In core vs outside core|Per +5 °F, all year|Aggravated assault"></span>). Because their usual rate is
       higher, heat islands still carry more heat-related aggravated assaults for their population and area.</p>
@@ -380,12 +380,13 @@
 </footer>
 
 <noscript><p class="noscript">The numbers in this report are read from the data files and need JavaScript.</p></noscript>
-<script defer src="js/data.js?v=2026-12-30g"></script>
-<script defer src="js/report.js?v=2026-12-30g"></script>
-<script defer src="js/findings-nav.js?v=2026-12-30g"></script>
-<script defer src="js/visual.js?v=2026-12-30g"></script>
-<script defer src="js/night.js?v=2026-12-30g"></script>
-<script defer src="js/nav.js?v=2026-12-30g"></script>
+<script defer src="js/data.js?v=2026-12-30h"></script>
+<script defer src="js/report.js?v=2026-12-30h"></script>
+<script defer src="js/findings-nav.js?v=2026-12-30h"></script>
+<script defer src="js/visual.js?v=2026-12-30h"></script>
+<script defer src="js/night.js?v=2026-12-30h"></script>
+<script defer src="js/info.js?v=2026-12-30h"></script>
+<script defer src="js/nav.js?v=2026-12-30h"></script>
 <!-- GoatCounter: visit counts, no cookies, no personal data; ignores localhost -->
 <script data-goatcounter="https://wickedhot.goatcounter.com/count" async src="assets/goatcounter/count.js"
   integrity="sha384-2UjvVpptg4JlEVgJI2PdscrjOjPcil/4F1ZvIMJ81CShQnEDSlPI+l4PfogvTLYi"></script>

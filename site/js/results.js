@@ -453,8 +453,12 @@ function drawHero5() {
   const arrow = el('span', ' → ', 'arrow');
   arrow.setAttribute('aria-hidden', 'true');
   eq.append(el('span', '+5 °F', 'from'), arrow, el('span', 'is associated with ', 'sr'), el('strong', est(e)));
-  box.append(eq, el('p', `${o}, per +5 °F in the daily high, all year`, 'what'),
-    el('p', `95% CI ${ci(e)}, ${pText(e.p)}${clear(e) ? '' : '. No clear change'}`, 'ci'));
+  // the first uses on this page of three terms explained in js/info.js
+  const what = el('p', `${o}, `, 'what'), line = el('p', null, 'ci');
+  const withTerm = (text, key) => { const s = el('span', text, 'term'); s.append(terms.button(key)); return s; };
+  what.append(withTerm('per +5 °F', 'per5'), ' in the daily high, all year');
+  line.append(withTerm('95% CI', 'ci'), ` ${ci(e)}, `, withTerm(pText(e.p), 'p'), clear(e) ? '' : '. No clear change');
+  box.append(eq, what, line);
   whisker(box, e, span(D.effects.filter(r => r.check === 'Main (linear, lags 0–3)').map(r => fromRR(r))), clear(e) ? ALL : 'var(--mid)');
   const other = night()
     ? ['At night (6 p.m. – 6 a.m.)', fromRR(find('timing', 'Night (18-05)', o))]

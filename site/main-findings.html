@@ -20,7 +20,7 @@
 <meta name="twitter:image" content="https://wickedhot.org/assets/share-image.jpg">
 <meta name="twitter:image:alt" content="The Wicked Hot logo, a Boston skyline colored with a heat scale, with the title How Heat Shapes Safety in Boston, on a blue-to-red heat gradient.">
 <link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=2026-12-30g">
+<link rel="stylesheet" href="css/style.css?v=2026-12-30h">
 </head>
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
@@ -55,7 +55,7 @@
 <main id="main" class="article findings-page">
   <h1>Main takeaways</h1>
   <p class="lead">The main takeaways from this analysis of Boston, June 2015 to December 2025. Each shows its uncertainty (the 95%
-    confidence interval, CI) and links to the chart or map where you can explore it. Results come from Boston Police incident reports
+    confidence interval, <span class="term">CI<button type="button" class="term-btn" data-term="ci">?</button></span>) and links to the chart or map where you can explore it. Results come from Boston Police incident reports
     (June 2015 to December 2025) and, for gunfire, the Boston Regional Intelligence Center’s Shots Fired data combined with
     police-reported shootings.</p>
   <p class="see-report">For the full methods and discussion, see the <a href="report.html">full report</a>.</p>
@@ -121,7 +121,7 @@
         <p class="ci" data-n="effects|Main (linear, lags 0–3)|Aggravated assault" data-part="ci"></p>
         <!-- "1 in N" is 100 ÷ the attributable share in attributable.csv, rounded to a whole number (oneIn in js/data.js). -->
         <p class="also">About 1 in <span data-n="attributable|Aggravated assault|total|oneIn"></span> aggravated assaults,
-          <span data-n="attributable|Aggravated assault|total"></span>, is attributable to days warmer than 61 °F, June 2015 to December
+          <span data-n="attributable|Aggravated assault|total"></span>, is <span class="term">attributable<button type="button" class="term-btn" data-term="attr">?</button></span> to days warmer than 61 °F, June 2015 to December
           2025. Most of the total comes from moderately warm days, not extreme heat. This assumes the association reflects an effect of
           temperature.</p>
       </div>
@@ -158,9 +158,9 @@
         <p class="ci" data-n="effects|Main (linear, lags 0–3)|All gunfire" data-part="ci"></p>
         <p class="also">Within May–September alone, the rise is small and not clear:
           <span data-n="effects|Warm season only (May–Sep)|All gunfire" data-part="est"></span>,
-          <span data-n="effects|Warm season only (May–Sep)|All gunfire" data-part="ci"></span>. The temperature curve rises to a peak
+          <span data-n="effects|Warm season only (May–Sep)|All gunfire" data-part="ci"></span>&nbsp;<button type="button" class="term-btn" data-term="p">?</button>. The temperature curve rises to a peak
           at about 83 °F; above that, estimates are less certain.</p>
-        <p class="also">Gunfire combines Shots Fired data with police-reported shootings.</p>
+        <p class="also"><span class="term">Gunfire<button type="button" class="term-btn" data-term="gun">?</button></span> combines Shots Fired data with police-reported shootings.</p>
       </div>
       <div class="f-vis" id="v-gunfire"></div>
       <p class="not"><strong>What this does not mean:</strong> that extreme heat drives gunfire. The rise reflects warmer vs cooler days
@@ -245,7 +245,7 @@
         <h3 id="f8"><span class="sec-num">3.1</span> There is no clear difference in the heat effect inside and outside heat islands.</h3>
         <p class="big" data-n="islands|In core vs outside core|Per +5 °F, all year|Aggravated assault" data-part="est"></p>
         <p class="what">Ratio of the aggravated assault effect per +5 °F, inside vs outside the
-          <a href="map.html?layer=uhii_mean">heat-island cores</a> <button type="button" class="info-btn" data-info="uhii" aria-label="What is a heat island?" aria-haspopup="dialog">?</button>. A ratio of 1 means no difference.</p>
+          <a href="map.html?layer=uhii_mean">heat-island cores</a>&nbsp;<button type="button" class="term-btn" data-term="core">?</button>. A ratio of 1 means no difference.</p>
         <p class="ci" data-n="islands|In core vs outside core|Per +5 °F, all year|Aggravated assault" data-part="ci"></p>
       </div>
       <div class="f-vis" id="v-islands"></div>
@@ -261,7 +261,7 @@
           line.</h3>
         <p class="big"><span data-n="zones|pct_no_vehicle|zone_5"></span> <span class="vs">of households have no car in heat zone 5,
           vs <span data-n="zones|pct_no_vehicle|zone_1"></span> in zone 1</span></p>
-        <p class="what">Heat zones <button type="button" class="info-btn" data-info="zones" aria-label="What are heat zones?" aria-haspopup="dialog">?</button> are fifths of tracts by heat-island intensity: zone 1 is the coolest,
+        <p class="what">Heat <span class="term">zones<button type="button" class="term-btn" data-term="zones">?</button></span> are fifths of <span class="term">tracts<button type="button" class="term-btn" data-term="tract">?</button></span> by heat-island intensity: zone 1 is the coolest,
           zone 5 the hottest.</p>
         <p>In zone 5, <span data-n="zones|pct_renters|zone_5"></span> of households rent and <span data-n="zones|pct_living_alone|zone_5"></span>
           are one person living alone, and <span data-n="zones|pct_poverty|zone_5"></span> of residents live below the poverty line: each is
@@ -284,7 +284,7 @@
         <!-- Numbers from extra_by_poverty_fifth.csv, extra_q5_minus_q1.csv and poverty_fifth_tests.csv. Groups of tracts, never a map. -->
         <p class="big"><span data-n="extra|Aggravated assault|5|extra"></span> <span class="vs">vs <span data-n="extra|Aggravated assault|1|extra"></span>
           extra aggravated assaults per 10,000 residents</span></p>
-        <p class="what">Per 100 days that are 5 °F warmer, in the highest- vs the lowest-poverty fifth of tracts</p>
+        <p class="what">Per 100 days that are 5 °F warmer, in the highest- vs the lowest-poverty <span class="term">fifth<button type="button" class="term-btn" data-term="fifths">?</button></span> of tracts</p>
         <p class="ci">Difference <span data-n="extraDiff|Aggravated assault|diff"></span> (95% CI <span data-n="extraDiff|Aggravated assault|lo"></span>
           to <span data-n="extraDiff|Aggravated assault|hi"></span>), <span data-f="extraDiff|Aggravated assault|p"></span>. Test across the five
           fifths, percentage scale: <span data-f="povTests|Aggravated assault|heterogeneity_p"></span>.</p>
@@ -433,13 +433,13 @@
 </footer>
 <script defer src="assets/d3/d3.min.js"
   integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i"></script>
-<script defer src="js/data.js?v=2026-12-30g"></script>
-<script defer src="js/info.js?v=2026-12-30g"></script>
-<script defer src="js/results.js?v=2026-12-30g"></script>
-<script defer src="js/findings.js?v=2026-12-30g"></script>
-<script defer src="js/findings-nav.js?v=2026-12-30g"></script>
-<script defer src="js/visual.js?v=2026-12-30g"></script>
-<script defer src="js/nav.js?v=2026-12-30g"></script>
+<script defer src="js/data.js?v=2026-12-30h"></script>
+<script defer src="js/info.js?v=2026-12-30h"></script>
+<script defer src="js/results.js?v=2026-12-30h"></script>
+<script defer src="js/findings.js?v=2026-12-30h"></script>
+<script defer src="js/findings-nav.js?v=2026-12-30h"></script>
+<script defer src="js/visual.js?v=2026-12-30h"></script>
+<script defer src="js/nav.js?v=2026-12-30h"></script>
 <!-- GoatCounter: visit counts, no cookies, no personal data; ignores localhost -->
 <script data-goatcounter="https://wickedhot.goatcounter.com/count" async src="assets/goatcounter/count.js"
   integrity="sha384-2UjvVpptg4JlEVgJI2PdscrjOjPcil/4F1ZvIMJ81CShQnEDSlPI+l4PfogvTLYi"></script>

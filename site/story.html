@@ -23,7 +23,7 @@
   integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V">
 <link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=2026-12-30g">
+<link rel="stylesheet" href="css/style.css?v=2026-12-30h">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -83,7 +83,7 @@
               <div><dt>Daily temperatures (Logan airport)</dt><dd>June 2015 to December 2025</dd></div>
               <div><dt>Heat maps</dt><dd>One hot week, July 18–24, 2019</dd></div>
               <div><dt>Land cover</dt><dd>2019</dd></div>
-              <div><dt>Census and neighborhood characteristics</dt><dd>Census ACS 2020–2024; CDC PLACES, 2025 release (2023 and 2022 survey data)</dd></div>
+              <div><dt>Census and neighborhood characteristics</dt><dd>Census <span class="term">ACS<button type="button" class="term-btn" data-term="acs">?</button></span> 2020–2024; CDC PLACES, 2025 release (2023 and 2022 survey data)</dd></div>
               <div><dt>Future projections</dt><dd>2030s to 2070s, from the Heat Plan (2022)</dd></div>
             </dl>
           </div>
@@ -127,7 +127,7 @@
         <!-- The canopy figures are filled in from data/zone_landcover.csv. -->
         <h2 id="s3b">What makes a heat island</h2>
         <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Land cover, 2019</span></p>
-        <p>Where buildings and pavement replace trees, the city holds more heat. In Boston's hottest heat zone, tree canopy covers about
+        <p>Where buildings and pavement replace trees, the city holds more heat. In Boston's hottest heat <span class="term">zone<button type="button" class="term-btn" data-term="zones">?</button></span>, tree canopy covers about
           <span data-n="landcover|pct_canopy|5"></span> of land, compared with about <span data-n="landcover|pct_canopy|1"></span> in the coolest.
           Trees cool the air most where canopy covers more than about 40% of a block, and pavement keeps nights warm (<a class="cite" href="https://doi.org/10.1073/pnas.1817561116" target="_blank" rel="noopener">Ziter et al., 2019<span class="sr"> (opens in a new tab)</span></a>).</p>
       </section>
@@ -138,7 +138,7 @@
         <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Heat modeled for a hot week in July 2019; residents from the Census ACS 2020–2024 and CDC PLACES, 2025 release (2023 and 2022 survey data)</span></p>
         <p class="big"><span data-n="zones|pct_no_vehicle|zone_5"></span> <span class="vs">of households have no car in heat zone 5,
           vs <span data-n="zones|pct_no_vehicle|zone_1"></span> in zone 1</span></p>
-        <p>Heat zones split the 190 analyzed census tracts into five equal groups, or fifths, by heat-island intensity: how much warmer each
+        <p>Heat zones split the 190 analyzed census <span class="term">tracts<button type="button" class="term-btn" data-term="tract">?</button></span> into five equal groups, or fifths, by heat-island intensity: how much warmer each
           tract was than a rural reference during a hot week in July 2019. Zone 1 is the coolest fifth and zone 5 the hottest.</p>
         <p>In zone 5, <span data-n="zones|pct_renters|zone_5"></span> of households rent and <span data-n="zones|pct_living_alone|zone_5"></span>
           are one person living alone, and <span data-n="zones|pct_poverty|zone_5"></span> of residents live below the poverty line: each is
@@ -173,7 +173,7 @@
         <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Police reports and daily highs at Logan airport, June 2015 to December 2025</span></p>
         <p>Across the city, warmer days are associated with more reported violence.</p>
         <p>Each daily high compared with a 61 °F day, Boston’s median daily high.</p>
-        <p>The shaded band is the 95% confidence interval. It widens at both ends, where there are few days to learn from. Days of
+        <p>The shaded band is the 95% confidence <span class="term">interval<button type="button" class="term-btn" data-term="ci">?</button></span>. It widens at both ends, where there are few days to learn from. Days of
           90 °F or more are shaded in yellow: these are the “hot days” in this analysis.</p>
         <figure id="sm-curve"></figure>
         <p class="go"><a href="heat-and-violence.html#h-curve">See all the results</a></p>
@@ -182,7 +182,7 @@
       <section class="sm-card sm-wide" data-step="sunmoon" aria-labelledby="s6">
         <h2 id="s6">In extreme summer heat, some effects are larger at night.</h2>
         <p class="when"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span><span class="sr">Data period: </span>Police reports, Shots Fired data and daily lows at Logan airport, May–September, June 2015 to December 2025</span></p>
-        <p>On hot nights, aggravated assaults, disorder and shooting victims shift toward the night. For aggravated assault and
+        <p>On hot <span class="term">nights<button type="button" class="term-btn" data-term="hotnight">?</button></span>, aggravated assaults, <span class="term">disorder<button type="button" class="term-btn" data-term="disorder">?</button></span> and shooting <span class="term">victims<button type="button" class="term-btn" data-term="gun">?</button></span> shift toward the night. For aggravated assault and
           shooting victims, night-time incidents rose; for disorder, the shift came mainly from fewer daytime reports. In heat waves, none of the differences between night and daytime is clear.</p>
         <p>Heat does not stop when the sun goes down. Heat, including at night, is linked with shorter and poorer sleep (<a class="cite" href="https://doi.org/10.1016/j.envint.2025.109942" target="_blank" rel="noopener">Liao et al., 2025<span class="sr"> (opens in a new tab)</span></a>; <a class="cite" href="https://doi.org/10.1016/S0140-6736(22)01540-9" target="_blank" rel="noopener">Romanello et al., 2022<span class="sr"> (opens in a new tab)</span></a>).</p>
         <p>At Logan airport, the average daily <em>minimum</em> temperature in May–September rose by 2.7 °F between 1960 and 2020, compared
@@ -262,12 +262,12 @@
   integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"></script>
 <script defer src="assets/d3/d3.min.js"
   integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i"></script>
-<script defer src="js/data.js?v=2026-12-30g"></script>
-<script defer src="js/info.js?v=2026-12-30g"></script>
-<script defer src="js/results.js?v=2026-12-30g"></script>
-<script defer src="js/story.js?v=2026-12-30g"></script>
-<script defer src="js/visual.js?v=2026-12-30g"></script>
-<script defer src="js/nav.js?v=2026-12-30g"></script>
+<script defer src="js/data.js?v=2026-12-30h"></script>
+<script defer src="js/info.js?v=2026-12-30h"></script>
+<script defer src="js/results.js?v=2026-12-30h"></script>
+<script defer src="js/story.js?v=2026-12-30h"></script>
+<script defer src="js/visual.js?v=2026-12-30h"></script>
+<script defer src="js/nav.js?v=2026-12-30h"></script>
 <!-- GoatCounter: visit counts, no cookies, no personal data; ignores localhost -->
 <script data-goatcounter="https://wickedhot.goatcounter.com/count" async src="assets/goatcounter/count.js"
   integrity="sha384-2UjvVpptg4JlEVgJI2PdscrjOjPcil/4F1ZvIMJ81CShQnEDSlPI+l4PfogvTLYi"></script>

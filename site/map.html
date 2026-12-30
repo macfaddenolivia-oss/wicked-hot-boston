@@ -25,7 +25,7 @@
 <link rel="preload" href="assets/night/moon.webp" as="image" type="image/webp">
 <link rel="preload" href="assets/night/sun.webp" as="image" type="image/webp">
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=2026-12-30g">
+<link rel="stylesheet" href="css/style.css?v=2026-12-30h">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -63,7 +63,7 @@
     <p class="subtitle">Where it’s hottest</p>
     <p>Some parts of Boston stay much warmer than others, by day and by night. Explore the heat layers, swipe
       between day and night, or drag the thermometer to see how the city differs on cooler and hotter nights and days. Select a census
-      tract <button type="button" class="info-btn" data-info="tract" aria-label="What is a census tract?" aria-haspopup="dialog">?</button>, or look up your area, for details.</p>
+      <span class="term">tract<button type="button" class="term-btn" data-term="tract">?</button></span>, or look up your area, for details.</p>
   </div>
 
   <div class="mode" role="group" aria-label="Map view">
@@ -165,14 +165,14 @@
         <label><input type="radio" name="core" value="night"> At 3 a.m.</label>
         <label><input type="radio" name="core" value="none"> None</label>
         <p class="note"><span class="core-key" aria-hidden="true"></span>Areas of at least 5 hectares in the hottest
-          10% of Boston’s heat-island index, including some outside downtown. The 3 p.m. and 3 a.m. outlines use the temperature
+          10% of Boston’s heat-island <span class="term">index<button type="button" class="term-btn" data-term="uhii">?</button></span>, including some outside downtown. The 3 p.m. and 3 a.m. outlines use the temperature
           at that hour instead of the index.</p>
       </fieldset>
 
       <div class="field" data-show="layers">
         <label class="check"><input type="checkbox" id="hotvuln"> Mark hot tracts with high vulnerability</label>
-        <p class="note"><span class="dot-key" aria-hidden="true"></span>Heat zone 4 or 5, and in Boston’s top
-          fifth on at least three of eight vulnerability measures.</p>
+        <p class="note"><span class="dot-key" aria-hidden="true"></span>Heat <span class="term">zone<button type="button" class="term-btn" data-term="zones">?</button></span> 4 or 5, and in Boston’s top
+          fifth on at least three of eight vulnerability <span class="term">measures<button type="button" class="term-btn" data-term="vuln">?</button></span>.</p>
       </div>
     </section>
 
@@ -240,7 +240,7 @@
 
   <section class="sources">
     <h2>Sources</h2>
-    <p>Heat: City of Boston. (2022, April). <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">Boston Heat Resilience Plan<span class="sr"> (opens in a new tab)</span></a>. Demographics: American Community Survey 2020–2024 5-year estimates,
+    <p>Heat: City of Boston. (2022, April). <a href="https://www.boston.gov/sites/default/files/file/2022/04/04212022_Boston%20Heat%20Resilience%20Plan_highres-with%20Appendix%20%281%29.pdf" target="_blank" rel="noopener">Boston Heat Resilience Plan<span class="sr"> (opens in a new tab)</span></a>. Demographics: American Community <span class="term">Survey<button type="button" class="term-btn" data-term="acs">?</button></span> 2020–2024 5-year estimates,
       US Census Bureau. Health and social needs: CDC PLACES, 2025 release. Thermometer: PRISM and NOAA GHCN-Daily (Boston Logan).
       Boundaries: Census Tracts Boston (2020), Analyze Boston. Neighborhoods: Boston Neighborhood Boundaries Approximated by 2020
       Census Tracts, Analyze Boston. Land cover: <a href="https://data.boston.gov/dataset/tree-canopy-change-assessment" target="_blank" rel="noopener">City of Boston Canopy Change Assessment<span class="sr"> (opens in a new tab)</span></a>.
@@ -264,12 +264,12 @@
 <noscript><p class="noscript">This map needs JavaScript.</p></noscript>
 <script defer src="assets/maplibre/maplibre-gl.js"
   integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"></script>
-<script defer src="js/data.js?v=2026-12-30g"></script>
-<script defer src="js/info.js?v=2026-12-30g"></script>
-<script defer src="js/map.js?v=2026-12-30g"></script>
-<script defer src="js/visual.js?v=2026-12-30g"></script>
-<script defer src="js/night.js?v=2026-12-30g"></script>
-<script defer src="js/nav.js?v=2026-12-30g"></script>
+<script defer src="js/data.js?v=2026-12-30h"></script>
+<script defer src="js/info.js?v=2026-12-30h"></script>
+<script defer src="js/map.js?v=2026-12-30h"></script>
+<script defer src="js/visual.js?v=2026-12-30h"></script>
+<script defer src="js/night.js?v=2026-12-30h"></script>
+<script defer src="js/nav.js?v=2026-12-30h"></script>
 <!-- GoatCounter: visit counts, no cookies, no personal data; ignores localhost -->
 <script data-goatcounter="https://wickedhot.goatcounter.com/count" async src="assets/goatcounter/count.js"
   integrity="sha384-2UjvVpptg4JlEVgJI2PdscrjOjPcil/4F1ZvIMJ81CShQnEDSlPI+l4PfogvTLYi"></script>

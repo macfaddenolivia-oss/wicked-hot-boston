@@ -1248,7 +1248,6 @@ html.dissolving :is(.site-header, .site-footer, main > :not(.map-layout), .map-l
   .report h1 { font-size: 1.65rem; }
 }
 @media print {
-  .site-header, .site-footer, .report-tools, .skip, .night-stars { display: none !important; }
   .report { max-width: none; }
   .report a.cite { color: inherit; }
 }
@@ -1925,3 +1924,94 @@ main a:hover { text-decoration-thickness: 2px; }
   .term-pop .term-more { padding: .65rem 0; margin: 0; }
 }
 @media print { .term-btn, .term-pop { display: none !important; } }
+
+/* ---------- Print: every page, made for the For policymakers handout (US Letter) ---------- */
+@page { margin: .6in .65in; }
+@media print {
+  /* Always the day colors, on white. Tints and the two pairs of chart colors are set so that they also differ in grayscale. */
+  :root, [data-theme="light"], [data-theme="dark"] {
+    color-scheme: light;
+    --ink: #000; --ink-2: #333; --line: #bbb; --panel: #fff; --page: #fff; --link: #000; --edge: #777; --mid: #555; --grid: #ddd; --band: #f1f1f1;
+    --head: #eee; --map: #fff; --sel: #eee; --c-day: #c96f14; --c-night: #1d3a80; --c-all: #12958a; --c-violet: #4f2387;
+  }
+  *, *::before, *::after { transition: none !important; animation: none !important; box-shadow: none !important; text-shadow: none !important; }
+  html, body { background: #fff !important; }
+  html { font-size: 9.75pt; }   /* rem sizes follow */
+  body { font-size: 1rem; line-height: 1.42; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  /* Not for paper */
+  .skip, .site-header, .night-stars, .sky-arc, .toc-bar, .to-top, .top-btn, .quick, .brief-dl, .report-tools, .faq-tools, .switch, .mode, .chart-controls,
+  main button, dialog, .term-pop, .sr, main :is(h2, h3) .ico, .study > .ico, .card > .ico, .f-ico, .when .ico, .maplibregl-ctrl-group,
+  .hero-maps, .hero-cta, .scene .next, .sm-progress, .sm-map, .sm-cue,
+  main details:not(.more, .faq, .refs-more, .maplibregl-ctrl), main details > summary:not(.faq > summary, .refs-more > summary) { display: none !important; }
+  :is(.card, .finding, .pcard, .study, .ex-card, .hero5, .m-card, .sm-card, .site-footer)::before, .site-footer::after { display: none !important; }
+  .site-footer > p:not(.license-line) { display: none; }
+
+  /* The name and address on top, the cite line and license at the end */
+  body::before { content: "Wicked Hot — wickedhot.org"; display: block; padding-bottom: .3rem; margin-bottom: .9rem; border-bottom: 1px solid #777; font-weight: 700; }
+  main, .site-footer { max-width: none !important; margin: 0 !important; padding: 0 1px !important; }   /* 1 px: room for the right borders */
+  main :is(p, li, dl, ul, ol, section, aside, figure, .f-text, .finding) { max-width: none !important; }
+  .site-footer { background: none; border: 0; }
+  .page-cite, .site-footer .license-line { margin: .5rem 0 0; font-size: 9pt; color: #000; }
+
+  /* Everything that is folded on screen */
+  main details:is(.more, .faq, .refs-more)::details-content { content-visibility: visible; display: block; height: auto; }
+  main details:is(.more, .faq, .refs-more):not([open]) > :not(summary) { display: block !important; }
+
+  /* Addresses after links. Not after links within the page, or where the link text is the address (references). */
+  main a, .site-footer a { color: #000; border: 0; text-decoration: underline; text-decoration-thickness: .5px; text-underline-offset: 2px; }
+  a[href]::after { font-size: .78em; font-weight: 400; color: #333; overflow-wrap: anywhere; word-break: break-word; }
+  a[href^="http"]::after { content: " (" attr(href) ")"; }
+  a[href]:not([href^="http"], [href^="#"], [href^="mailto"], [href^="/"])::after { content: " (wickedhot.org/" attr(href) ")"; }
+  a[href^="/"]::after { content: " (wickedhot.org" attr(href) ")"; }
+  :is(.refs, .ref-line) a[href]::after { content: none; }
+
+  /* Layout: cards that can grow long in one column, so that little of a page is left empty */
+  .pcards, .studies { display: block; }
+  .pcard, .study { margin: 0 0 .7rem !important; }
+  .takeaways .tk-grid { grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+  .takeaways, .takeaways .tk-card, .pbox, .pbox.focus { background: none; }
+  .pbox .study { padding: .6rem 0 0; border-top: 1px solid var(--line); }
+  .pbox, .use { margin: 0 0 .9rem; }
+  :is(.card, .finding, .pcard, .pbox, .tk-card) { padding: .7rem .85rem !important; }
+  h1 { font-size: 1.9rem; margin: 0 0 .6rem; }
+  main h2 { font-size: 1.35rem; margin: 0 0 .4rem; }
+  main section > h2 { margin-top: .9rem; }
+  .pbox > h2 { margin-top: 0; }
+  .study .stat b:not(.words) { font-size: 1.6rem !important; }
+  .study .stat small { max-width: 19rem; }
+  main :is(th, td) { position: static !important; }
+  .table-scroll { overflow: visible; }
+  .refs { font-size: .9rem; line-height: 1.35; }
+
+  .button { background: none !important; color: #000 !important; padding: 0 !important; }
+  /* Home: its three charts, one after another */
+  .home .hero, .home .hero-text, .home .hero-panel { display: block; min-height: 0; height: auto; padding: 0; border: 0; background: none; }
+  .home .stage { position: static !important; display: block; height: auto; min-height: 0; margin: 0; border: 0; }
+  .home .stage::after { display: none; }
+  .home .view { position: static !important; display: block; height: auto; opacity: 1 !important; visibility: visible !important; margin: 0 0 1rem; break-inside: avoid; }
+  .home #hero-map { height: 240px; }
+  .home .scene { min-height: 0; padding: 0; margin: 0 0 .8rem; }
+  .home .story { display: block; }
+  /* Story: the cards as a plain sequence, without the moving map */
+  .sm-steps, .sm-steps > *, .sm-hero-in { margin: 0 0 .8rem !important; padding: 0 !important; min-height: 0 !important; width: auto !important; height: auto !important; display: block; }
+  .sm-hero-in > * { max-width: none !important; width: auto !important; margin: 0 0 .6rem !important; }
+  .sm-steps > .sm-card { padding: .7rem .85rem !important; }
+  .diagram svg { overflow: visible; }
+  #sm-curve [clip-path] { clip-path: none !important; }   /* the curve, even if it has not drawn itself in yet */
+  /* Map: a still copy of the map (js/map.js adds it when printing) and its legend; the options are not for paper */
+  .controls :is(.lookup, .field, .core, fieldset, select, label), .map-key-btn, #handle, #tip, #map-message, .maplibregl-ctrl-scale, .map-wrap .maplibregl-canvas-container { display: none !important; }
+  .map-wrap { height: auto !important; min-height: 0 !important; break-inside: avoid; }
+  .map-key { position: static !important; width: auto !important; max-width: none !important; max-height: none !important; border: 0 !important; padding: .4rem .6rem !important; }
+  .map-key-body { display: block !important; max-height: none !important; }
+  .map-wrap .map-print { display: block; width: 100%; height: auto; }
+  .map-wrap .maplibregl-map { position: absolute !important; inset: 0; background: none; }
+  .maplibregl-ctrl-attrib-inner { display: block !important; }
+
+  /* Page breaks */
+  h1, h2, h3, h4, summary, figcaption, .p-summary { break-after: avoid; }
+  .card, .finding, .pcard, .pbox, .study, .sm-card, .tk-card, .relates, .use, .m-card, .hero5, figure, table.plan, tr, .refs li { break-inside: avoid; }
+  /* Too long for one page anyway: start where there is room, and break between their parts */
+  details.faq, details.refs-more, .finding:has(#mf-curve), .pbox:has(.studies) { break-inside: auto; }
+  p, li { orphans: 3; widows: 3; }
+}

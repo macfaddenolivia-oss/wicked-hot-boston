@@ -237,3 +237,15 @@
   new ResizeObserver(moved).observe(document.body);   // charts, tables and "Read more" change what is under it
   rest();
 })();
+
+/* ---------- Printing ---------- */
+// "Read more" and "More options" are opened for the paper copy, then closed again (the print styles at the end of css/style.css also
+// show their contents, for browsers that print without these events)
+(() => {
+  let closed = [];
+  addEventListener('beforeprint', () => {
+    closed = [...document.querySelectorAll('main details.more:not([open])')];
+    closed.forEach(d => { d.open = true; });
+  });
+  addEventListener('afterprint', () => { closed.forEach(d => { d.open = false; }); closed = []; });
+})();

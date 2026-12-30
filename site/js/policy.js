@@ -1,9 +1,7 @@
 /* For policymakers (policymakers.html): keeps the "More options" disclosures (details.opts in the By area of work cards) from
-   hiding anything that is linked to or printed.
+   hiding anything that is linked to (js/nav.js opens them for printing).
    - A link to a point inside a closed disclosure (#pt-… from the takeaways, from other pages, or typed in the address) opens it
-     first, then scrolls the point into view, so it lands and shows its :target mark.
-   - Printing opens every disclosure on the page and closes again the ones that were closed (css/style.css also shows their
-     contents in print, for browsers that print without these events). */
+     first, then scrolls the point into view, so it lands and shows its :target mark. */
 'use strict';
 (() => {
   const openFor = id => {
@@ -28,11 +26,4 @@
     land();
     addEventListener('load', land, { once: true });   // again once images and fonts have settled the layout
   }
-
-  let closed = [];
-  addEventListener('beforeprint', () => {
-    closed = [...document.querySelectorAll('details:not([open])')];
-    closed.forEach(d => { d.open = true; });
-  });
-  addEventListener('afterprint', () => { closed.forEach(d => { d.open = false; }); closed = []; });
 })();

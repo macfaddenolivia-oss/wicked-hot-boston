@@ -980,3 +980,22 @@ function startThermometer() {
 }
 
 start();
+
+/* ---------- Printing ---------- */
+
+// Browsers print a WebGL map as an empty box, so a still copy takes its place on paper (print styles at the end of css/style.css)
+addEventListener('beforeprint', () => {
+  if (!maps.light?.ready) return;
+  const want = wrap.dataset.maps, copy = el('canvas', null, 'map-print'), pen = copy.getContext('2d');
+  const add = (m, from) => {
+    m.map.redraw();   // the picture can only be read right after drawing
+    const c = m.map.getCanvas(), x = Math.round(c.width * from);
+    if (!copy.dataset.set) { copy.width = c.width; copy.height = c.height; copy.dataset.set = '1'; }
+    pen.drawImage(c, x, 0, c.width - x, c.height, x, 0, c.width - x, c.height);
+  };
+  if (want !== 'dark') add(maps.light, 0);
+  if (want !== 'light' && maps.dark?.ready) add(maps.dark, want === 'swipe' ? (parseFloat(getComputedStyle(wrap).getPropertyValue('--at')) || 50) / 100 : 0);
+  document.querySelectorAll('.map-print').forEach(e => e.remove());
+  wrap.prepend(copy);
+});
+addEventListener('afterprint', () => document.querySelectorAll('.map-print').forEach(e => e.remove()));

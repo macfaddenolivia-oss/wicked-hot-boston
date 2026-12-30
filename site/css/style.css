@@ -1926,7 +1926,7 @@ main a:hover { text-decoration-thickness: 2px; }
 @media print { .term-btn, .term-pop { display: none !important; } }
 
 /* ---------- Print: every page, made for the For policymakers handout (US Letter) ---------- */
-@page { margin: .6in .65in; }
+@page { margin: .5in .65in; }
 @media print {
   /* Always the day colors, on white. Tints and the two pairs of chart colors are set so that they also differ in grayscale. */
   :root, [data-theme="light"], [data-theme="dark"] {
@@ -1964,13 +1964,15 @@ main a:hover { text-decoration-thickness: 2px; }
   a[href^="http"]::after { content: " (" attr(href) ")"; }
   a[href]:not([href^="http"], [href^="#"], [href^="mailto"], [href^="/"])::after { content: " (wickedhot.org/" attr(href) ")"; }
   a[href^="/"]::after { content: " (wickedhot.org" attr(href) ")"; }
-  :is(.refs, .ref-line) a[href]::after { content: none; }
+  /* In-text citations and Heat Plan mentions: the address is in the page's References (on the Map, in Sources) */
+  :is(.refs, .ref-line) a[href]::after, a.cite[href]::after, main:has(.refs) a[href*="Heat%20Resilience"]::after { content: none; }
 
   /* Layout: cards that can grow long in one column, so that little of a page is left empty */
   .pcards, .studies { display: block; }
   .pcard, .study { margin: 0 0 .7rem !important; }
   .takeaways .tk-grid { grid-template-columns: repeat(3, 1fr); gap: .6rem; }
   .takeaways, .takeaways .tk-card, .pbox, .pbox.focus { background: none; }
+  main :is(p.go, p.tk-why, p.see, .relates p) > a { min-height: 0 !important; padding: 0 !important; display: inline !important; }   /* no tap areas on paper */
   .pbox .study { padding: .6rem 0 0; border-top: 1px solid var(--line); }
   .pbox, .use { margin: 0 0 .9rem; }
   :is(.card, .finding, .pcard, .pbox, .tk-card) { padding: .7rem .85rem !important; }

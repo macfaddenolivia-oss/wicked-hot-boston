@@ -1901,3 +1901,6 @@ main a:hover { text-decoration-thickness: 2px; }
   .scene, .home .scene#step-1 { scroll-margin-top: 0; }
 }
 @media print { .top-btn, .toc-btn, .type-btn { display: none !important; } }
+/* Home: the data period, a quiet line in the gap between the hero and the headline cards */
+.home > .data-when { margin: .8rem 0 0; }
+.home > .data-when + .hero-stats { margin-top: .8rem; }

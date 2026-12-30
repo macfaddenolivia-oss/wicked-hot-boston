@@ -183,7 +183,9 @@
 
 /* ---------- Back to top (phones and small tablets, 820 px and narrower; 2026-12-30) ----------
    A small round button at the bottom right on pages longer than four screens, shown after a screen and a half (hidden on wider
-   screens by CSS: .top-btn). On the Map and the Story it waits until the map has scrolled away, so it never covers a map. */
+   screens by CSS: .top-btn). On the Map and the Story it waits until the map has scrolled away, so it never covers a map.
+   It never covers words: it is hidden while the page moves, and comes back once the page rests after scrolling up, only if no text,
+   control or picture is under it. At the end of the page it always shows, in the room the footer leaves for it (.has-top). */
 (() => {
   if (!document.querySelector('.site-header')) return;
   const b = document.createElement('button');
@@ -193,15 +195,43 @@
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>';
   document.body.append(b);
   const map = document.querySelector('main .sm, main .map-layout');
-  const set = () => b.classList.toggle('on', scrollY > innerHeight * 1.5 && document.documentElement.scrollHeight > innerHeight * 4
-    && (!map || map.getBoundingClientRect().bottom < innerHeight - 70));
+  const root = document.documentElement, small = matchMedia('(max-width: 820px)');
+  const seen = n => !n.checkVisibility || n.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  // is anything to read or use under the button (with a little room around it)?
+  const covers = () => {
+    const r = b.getBoundingClientRect(), gap = 6;
+    const hit = q => q.width > 0 && q.height > 0 && q.right > r.left - gap && q.left < r.right + gap && q.bottom > r.top - gap && q.top < r.bottom + gap;
+    for (const n of document.querySelectorAll('button, .button, select, input, img, canvas, svg:not(.ico)'))
+      if (n !== b && !b.contains(n) && hit(n.getBoundingClientRect()) && seen(n)) return true;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let n; (n = walk.nextNode());) {
+      if (!n.data.trim()) continue;
+      range.selectNodeContents(n);
+      if ([...range.getClientRects()].some(hit) && seen(n.parentElement)) return true;
+    }
+    return false;
+  };
+  let last = scrollY, up = false, timer = 0;
+  const rest = () => {
+    if (!small.matches) return;
+    const long = root.scrollHeight > innerHeight * 4;
+    if (long) root.classList.add('has-top');
+    const end = scrollY + innerHeight >= root.scrollHeight - 8;
+    b.classList.toggle('on', long && (up || end) && scrollY > innerHeight * 1.5
+      && (!map || map.getBoundingClientRect().bottom < innerHeight - 70) && !covers());
+  };
+  const moved = () => {
+    if (scrollY !== last) { up = scrollY < last; last = scrollY; }
+    b.classList.remove('on');
+    clearTimeout(timer);
+    timer = setTimeout(rest, 160);
+  };
   b.addEventListener('click', () => {
     scrollTo({ top: 0 });   // smooth or instant as html { scroll-behavior } says (instant under reduced motion)
     document.querySelector('.site-header .brand')?.focus({ preventScroll: true });
   });
-  let queued = false;
-  const soon = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; set(); }); } };
-  addEventListener('scroll', soon, { passive: true });
-  addEventListener('resize', soon);
-  set();
+  addEventListener('scroll', moved, { passive: true });
+  addEventListener('resize', moved);
+  new ResizeObserver(moved).observe(document.body);   // charts, tables and "Read more" change what is under it
+  rest();
 })();

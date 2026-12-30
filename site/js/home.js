@@ -80,14 +80,24 @@ function heroPeople() {
   }));
 }
 
-/* The visual follows the step being read */
+/* The visual follows the step being read: the last one whose top has passed a line on the screen. The line is the middle of the
+   screen, or on phones, where the chart sits above the text, a third of the way down the space below the chart. Read afresh on
+   every scroll, so Safari's toolbar coming and going does not matter. Also keeps --stage-h (the chart area's height). */
 function followSteps() {
-  const show = n => document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.dataset.view === n));
-  const watch = new IntersectionObserver(list => {
-    const now = list.filter(x => x.isIntersecting).at(-1);
-    if (now) show(now.target.dataset.step);
-  }, { rootMargin: matchMedia('(max-width: 820px)').matches ? '-70% 0px -28% 0px' : '-50% 0px -48% 0px' });
-  document.querySelectorAll('.scene').forEach(s => watch.observe(s));
+  const phone = matchMedia('(max-width: 820px)'), stage = document.querySelector('.stage');
+  const views = [...document.querySelectorAll('.view')], scenes = [...document.querySelectorAll('.scene')];
+  const set = () => {
+    const low = stage.getBoundingClientRect().bottom;
+    const line = phone.matches ? low + Math.max(0, innerHeight - low) * .35 : innerHeight * .51;
+    const now = scenes.filter(s => s.getBoundingClientRect().top <= line).at(-1) || scenes[0];
+    views.forEach(v => v.classList.toggle('on', v.dataset.view === now.dataset.step));
+  };
+  let queued = false;
+  const soon = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; set(); }); } };
+  addEventListener('scroll', soon, { passive: true });
+  addEventListener('resize', soon);
+  new ResizeObserver(() => { document.documentElement.style.setProperty('--stage-h', stage.offsetHeight + 'px'); soon(); }).observe(stage);
+  set();
 }
 
 followSteps();
